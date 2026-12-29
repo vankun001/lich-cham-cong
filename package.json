@@ -1,6 +1,7 @@
 {
   "name": "lich-cham-cong",
   "version": "1.0.0",
+  "author": "Personal",
   "description": "Ứng dụng chấm công hàng ngày, quản lý báo cáo nhắc việc và lịch âm dương Việt Nam",
   "main": "dist-electron/main/main.js",
   "scripts": {
@@ -53,7 +54,8 @@
     ],
     "win": {
       "target": "portable",
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false
     }
   }
 }

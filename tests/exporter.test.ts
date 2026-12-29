@@ -22,7 +22,7 @@ describe('Monthly attendance Excel (.xlsx) and PDF HTML exporters', () => {
     expect(buffer.length).toBeGreaterThan(1000);
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buffer);
+    await wb.xlsx.load(new Uint8Array(buffer).buffer);
     const sheet = wb.worksheets[0];
     expect(sheet).toBeDefined();
 

@@ -1,17 +1,46 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, ClipboardCheck, FileText, Settings } from 'lucide-react';
-import type { NavTab } from '../shared/types';
+import { CalendarDays, ClipboardCheck, FileText, Settings, LayoutPanelTop } from 'lucide-react';
+import type { ActionResult, NavTab } from '../shared/types';
 import { formatLocalDateKey, parseDateKey } from '../shared/lunar';
+import { fillWorkdaysAsUnit } from '../shared/attendance';
 import { useAppData } from './hooks/useAppData';
 import { CalendarView } from './components/CalendarView';
 import { TodaySidebar } from './components/TodaySidebar';
+import { AttendanceView } from './components/AttendanceView';
+import { ReportsView } from './components/ReportsView';
+import { SettingsView } from './components/SettingsView';
+import { MiniWidget } from './components/MiniWidget';
+
+function isWidgetHash(): boolean {
+  return window.location.hash.startsWith('#/widget');
+}
 
 export function App() {
+  const [widgetMode, setWidgetMode] = useState(isWidgetHash);
   const [activeTab, setActiveTab] = useState<NavTab>('calendar');
-  const { data, loading, markAttendance, clearAttendance } = useAppData();
+  const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+
+  const {
+    data,
+    loading,
+    markAttendance,
+    clearAttendance,
+    replaceAttendance,
+    upsertReport,
+    deleteReport,
+    toggleReportComplete,
+    updateSettings,
+    replaceAllData,
+  } = useAppData();
 
   const todayKey = formatLocalDateKey(new Date());
   const todaySolar = parseDateKey(todayKey);
+
+  useEffect(() => {
+    const onHashChange = () => setWidgetMode(isWidgetHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -26,6 +55,42 @@ export function App() {
     );
   }
 
+  if (widgetMode) {
+    return (
+      <MiniWidget
+        todayKey={todayKey}
+        attendance={data.attendance}
+        reports={data.reports}
+        alwaysOnTop={data.settings.widgetAlwaysOnTop}
+        onMarkAttendance={(dateKey, status) => markAttendance(dateKey, status)}
+        onOpenMain={(tab) => window.electronAPI?.openMainWindow(tab)}
+        onTogglePin={() =>
+          window.electronAPI?.setWidgetAlwaysOnTop(!data.settings.widgetAlwaysOnTop)
+        }
+        onHide={() => window.electronAPI?.toggleWidget(false)}
+      />
+    );
+  }
+
+  const handleBulkFillWorkdays = (year: number, month: number) => {
+    const next = fillWorkdaysAsUnit(year, month, data.attendance, new Date().toISOString());
+    replaceAttendance(next);
+  };
+
+  const handleExportExcel = async (year: number, month: number): Promise<ActionResult> => {
+    if (!window.electronAPI) {
+      return { ok: false, error: 'Chức năng xuất Excel cần chạy trên ứng dụng Desktop.' };
+    }
+    return window.electronAPI.exportExcel(year, month);
+  };
+
+  const handleExportPdf = async (year: number, month: number): Promise<ActionResult> => {
+    if (!window.electronAPI) {
+      return { ok: false, error: 'Chức năng xuất PDF cần chạy trên ứng dụng Desktop.' };
+    }
+    return window.electronAPI.exportPdf(year, month);
+  };
+
   const navItems: Array<{ id: NavTab; label: string; icon: typeof CalendarDays }> = [
     { id: 'calendar', label: 'Lịch Âm – Dương', icon: CalendarDays },
     { id: 'attendance', label: 'Chấm công & Xuất tháng', icon: ClipboardCheck },
@@ -35,7 +100,7 @@ export function App() {
 
   return (
     <div className="min-h-full flex flex-col bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-5 py-3 flex items-center justify-between sticky top-0 z-10">
+      <header className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-indigo-700 text-white flex items-center justify-center font-bold text-sm">
             LC
@@ -48,7 +113,7 @@ export function App() {
           </div>
         </div>
 
-        <nav className="flex items-center gap-1">
+        <nav className="flex flex-wrap items-center gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -68,6 +133,18 @@ export function App() {
               </button>
             );
           })}
+
+          {window.electronAPI && (
+            <button
+              type="button"
+              onClick={() => window.electronAPI?.toggleWidget()}
+              title="Bật / Tắt Mini Widget trên màn hình"
+              className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-100"
+            >
+              <LayoutPanelTop className="w-4 h-4 text-indigo-600" />
+              Widget
+            </button>
+          )}
         </nav>
       </header>
 
@@ -82,7 +159,10 @@ export function App() {
               reports={data.reports}
               onMarkAttendance={markAttendance}
               onClearAttendance={clearAttendance}
-              onQuickAddReport={() => setActiveTab('reports')}
+              onQuickAddReport={(dateKey) => {
+                setQuickAddDate(dateKey);
+                setActiveTab('reports');
+              }}
             />
             <TodaySidebar
               todayKey={todayKey}
@@ -92,6 +172,39 @@ export function App() {
               onOpenReports={() => setActiveTab('reports')}
             />
           </div>
+        )}
+
+        {activeTab === 'attendance' && (
+          <AttendanceView
+            initialYear={todaySolar.year}
+            initialMonth={todaySolar.month}
+            attendance={data.attendance}
+            onMarkAttendance={markAttendance}
+            onClearAttendance={clearAttendance}
+            onBulkFillWorkdays={handleBulkFillWorkdays}
+            onExportExcel={handleExportExcel}
+            onExportPdf={handleExportPdf}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <ReportsView
+            todayKey={todayKey}
+            reports={data.reports}
+            initialAddDate={quickAddDate}
+            onClearInitialAddDate={() => setQuickAddDate(null)}
+            onUpsertReport={upsertReport}
+            onDeleteReport={deleteReport}
+            onToggleComplete={toggleReportComplete}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            settings={data.settings}
+            onUpdateSettings={updateSettings}
+            onReplaceAllData={replaceAllData}
+          />
         )}
       </main>
     </div>

@@ -142,23 +142,23 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
     expect(saved.dueDateSolar).toBe('2025-07-25');
   });
 
-  it('renders MiniWidget with today solar/lunar date, quick attendance, and upcoming reports', () => {
+  it('renders MiniWidget with weather, 1-week/1-month calendar toggle, and hides reports section when none within 7 days', () => {
     const onMarkAttendance = vi.fn();
     const onOpenMain = vi.fn();
     const onTogglePin = vi.fn();
     const onHide = vi.fn();
 
-    render(
+    const { rerender } = render(
       <MiniWidget
         todayKey="2026-12-28"
         attendance={{}}
         reports={[
           {
-            id: 'r1',
-            title: 'Báo cáo cuối năm',
+            id: 'r-far',
+            title: 'Báo cáo tháng sau',
             description: '',
             calendarType: 'solar',
-            dueDateSolar: '2026-12-31',
+            dueDateSolar: '2027-01-20',
             dueDateLunar: null,
             recurrence: 'none',
             remindDays: [5, 3, 0],
@@ -168,6 +168,15 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
             updatedAt: '',
           },
         ]}
+        weather={{
+          city: 'Hà Nội',
+          temperature: 22,
+          tempMin: 18,
+          tempMax: 25,
+          label: 'Có mây',
+          icon: 'cloud-sun',
+          updatedAt: '2026-12-28T08:00:00+07:00',
+        }}
         alwaysOnTop={false}
         onMarkAttendance={onMarkAttendance}
         onOpenMain={onOpenMain}
@@ -176,8 +185,53 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
       />
     );
 
-    expect(screen.getByText('28/12/2026')).toBeInTheDocument();
-    expect(screen.getByText('Báo cáo cuối năm')).toBeInTheDocument();
+    // Weather shows
+    expect(screen.getByText('Hà Nội')).toBeInTheDocument();
+    expect(screen.getByText('22°C')).toBeInTheDocument();
+
+    // No report within 7 days -> report list section must NOT be rendered
+    expect(screen.queryByText(/Cần báo cáo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Báo cáo tháng sau')).not.toBeInTheDocument();
+
+    // Toggle 1-week -> 1-month expanded calendar
+    const expandBtn = screen.getByRole('button', { name: /Lịch tháng/i });
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole('button', { name: /Thu gọn tuần/i })).toBeInTheDocument();
+    // Day 1 of Dec 2026 appears in expanded monthly view
+    expect(screen.getByTestId('widget-day-2026-12-01')).toBeInTheDocument();
+
+    // Rerender with a report due in 6 days (<= 7 days) -> report list appears
+    rerender(
+      <MiniWidget
+        todayKey="2026-12-28"
+        attendance={{}}
+        reports={[
+          {
+            id: 'r-6d',
+            title: 'Báo cáo đầu năm',
+            description: '',
+            calendarType: 'solar',
+            dueDateSolar: '2027-01-03',
+            dueDateLunar: null,
+            recurrence: 'none',
+            remindDays: [5, 3, 0],
+            status: 'todo',
+            completedAt: null,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ]}
+        weather={null}
+        alwaysOnTop={false}
+        onMarkAttendance={onMarkAttendance}
+        onOpenMain={onOpenMain}
+        onTogglePin={onTogglePin}
+        onHide={onHide}
+      />
+    );
+
+    expect(screen.getByText(/Cần báo cáo/i)).toBeInTheDocument();
+    expect(screen.getByText('Báo cáo đầu năm')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Làm việc tại đơn vị/i }));
     expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-28', 'unit');

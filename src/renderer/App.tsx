@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, ClipboardCheck, FileText, Settings, LayoutPanelTop } from 'lucide-react';
-import type { ActionResult, NavTab } from '../shared/types';
+import type { ActionResult, NavTab, WeatherInfo } from '../shared/types';
 import { formatLocalDateKey, parseDateKey } from '../shared/lunar';
 import { fillWorkdaysAsUnit } from '../shared/attendance';
 import { useAppData } from './hooks/useAppData';
@@ -19,6 +19,7 @@ export function App() {
   const [widgetMode, setWidgetMode] = useState(isWidgetHash);
   const [activeTab, setActiveTab] = useState<NavTab>('calendar');
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [weather, setWeather] = useState<WeatherInfo | null>(null);
 
   const {
     data,
@@ -60,6 +61,23 @@ export function App() {
     return window.electronAPI.onNavigate((tab) => setActiveTab(tab));
   }, []);
 
+  const refreshWeather = useCallback(async (force = false) => {
+    if (!window.electronAPI?.getWeather) return;
+    const info = await window.electronAPI.getWeather(force);
+    if (info) setWeather(info);
+  }, []);
+
+  useEffect(() => {
+    if (!widgetMode) return;
+    refreshWeather(false);
+    const timer = setInterval(() => refreshWeather(false), 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [widgetMode, refreshWeather]);
+
+  const handleResizeWidget = useCallback((width: number, height: number) => {
+    window.electronAPI?.resizeWidget(width, height);
+  }, []);
+
   if (loading) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-slate-500">
@@ -74,6 +92,7 @@ export function App() {
         todayKey={todayKey}
         attendance={data.attendance}
         reports={data.reports}
+        weather={weather}
         alwaysOnTop={data.settings.widgetAlwaysOnTop}
         onMarkAttendance={(dateKey, status) => markAttendance(dateKey, status)}
         onOpenMain={(tab) => window.electronAPI?.openMainWindow(tab)}
@@ -81,6 +100,8 @@ export function App() {
           window.electronAPI?.setWidgetAlwaysOnTop(!data.settings.widgetAlwaysOnTop)
         }
         onHide={() => window.electronAPI?.toggleWidget(false)}
+        onRefreshWeather={() => refreshWeather(true)}
+        onResize={handleResizeWidget}
       />
     );
   }

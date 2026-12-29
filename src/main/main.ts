@@ -7,6 +7,7 @@ import { loadAppData, saveAppDataAtomic, validateImportedData } from './storage'
 import { buildAttendancePrintHtml, buildAttendanceWorkbookBuffer } from './exporter';
 import { runAttendanceReminderCycle, runReminderCycle } from './scheduler';
 import { createAppTray } from './tray';
+import { fetchCurrentWeather } from './weather';
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || '';
 const IS_DEV = Boolean(DEV_SERVER_URL);
@@ -134,7 +135,7 @@ function createMainWindow(): BrowserWindow {
 function getDefaultWidgetPosition(): { x: number; y: number } {
   const workArea = screen.getPrimaryDisplay().workArea;
   return {
-    x: Math.max(workArea.x + 16, workArea.x + workArea.width - 336),
+    x: Math.max(workArea.x + 16, workArea.x + workArea.width - 376),
     y: workArea.y + 24,
   };
 }
@@ -142,13 +143,13 @@ function getDefaultWidgetPosition(): { x: number; y: number } {
 function createWidgetWindow(): BrowserWindow {
   const pos = currentData.settings.widgetPosition ?? getDefaultWidgetPosition();
   const win = new BrowserWindow({
-    width: 316,
-    height: 390,
+    width: 356,
+    height: 440,
     x: pos.x,
     y: pos.y,
     frame: false,
     resizable: false,
-    skipTaskbar: true,
+    skipTaskbar: false,
     alwaysOnTop: currentData.settings.widgetAlwaysOnTop,
     transparent: false,
     backgroundColor: '#ffffff',
@@ -373,6 +374,18 @@ function registerIpcHandlers(): void {
     });
   });
 
+  ipcMain.handle('widget:resize', (_event, width: number, height: number) => {
+    if (!widgetWindow || widgetWindow.isDestroyed()) return;
+    const workArea = screen.getPrimaryDisplay().workArea;
+    const clampedW = Math.min(Math.max(320, Math.round(width)), workArea.width - 24);
+    const clampedH = Math.min(Math.max(260, Math.round(height)), workArea.height - 32);
+    widgetWindow.setSize(clampedW, clampedH, true);
+  });
+
+  ipcMain.handle('weather:get', async (_event, forceRefresh?: boolean) => {
+    return fetchCurrentWeather(Boolean(forceRefresh));
+  });
+
   ipcMain.handle('app:openMain', (_event, tab?: NavTab) => {
     openMainWindow(tab);
   });
@@ -407,7 +420,10 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    openMainWindow();
+    toggleWidgetWindow(true);
+    if (widgetWindow && !widgetWindow.isDestroyed()) {
+      widgetWindow.focus();
+    }
   });
 
   app.whenReady().then(() => {
@@ -415,10 +431,8 @@ if (!gotSingleInstanceLock) {
     currentData = loadAppData(getDataFilePath());
     registerIpcHandlers();
 
-    mainWindow = createMainWindow();
-    if (currentData.settings.widgetEnabled) {
-      widgetWindow = createWidgetWindow();
-    }
+    // Open Widget first on startup; MainWindow opens on demand for full attendance / reports
+    widgetWindow = createWidgetWindow();
 
     tray = createAppTray({
       iconPath: getIconPath(),

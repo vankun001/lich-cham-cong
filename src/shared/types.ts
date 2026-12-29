@@ -104,6 +104,18 @@ export interface RestoreResult {
 
 export type NavTab = 'calendar' | 'attendance' | 'reports' | 'settings';
 
+export type WeatherIconKind = 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'rain' | 'storm';
+
+export interface WeatherInfo {
+  city: string;
+  temperature: number;
+  tempMin: number;
+  tempMax: number;
+  label: string;
+  icon: WeatherIconKind;
+  updatedAt: string;
+}
+
 export interface ElectronAPI {
   loadData: () => Promise<AppData>;
   saveData: (data: AppData) => Promise<ActionResult>;
@@ -114,6 +126,8 @@ export interface ElectronAPI {
   toggleWidget: (visible?: boolean) => Promise<boolean>;
   setWidgetAlwaysOnTop: (alwaysOnTop: boolean) => Promise<boolean>;
   resetWidgetPosition: () => Promise<void>;
+  resizeWidget: (width: number, height: number) => Promise<void>;
+  getWeather: (forceRefresh?: boolean) => Promise<WeatherInfo | null>;
   openMainWindow: (tab?: NavTab) => Promise<void>;
   setAutoLaunch: (enabled: boolean) => Promise<boolean>;
   sendTestNotification: () => Promise<boolean>;

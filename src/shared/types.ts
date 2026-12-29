@@ -57,6 +57,8 @@ export interface AppSettings {
   widgetAlwaysOnTop: boolean;
   widgetPosition: WidgetPosition | null;
   reminderTime: string; // HH:mm
+  attendanceReminderEnabled: boolean;
+  attendanceReminderTimes: string[]; // e.g. ['08:00', '16:00']
 }
 
 export interface AppData {
@@ -74,6 +76,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   widgetAlwaysOnTop: false,
   widgetPosition: null,
   reminderTime: '08:30',
+  attendanceReminderEnabled: true,
+  attendanceReminderTimes: ['08:00', '16:00'],
 };
 
 export const DEFAULT_APP_DATA: AppData = {

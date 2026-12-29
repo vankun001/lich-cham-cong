@@ -96,5 +96,15 @@ describe('CalendarView & TodaySidebar UI', () => {
     expect(screen.getByText(/Còn 3 ngày/i)).toBeInTheDocument();
     expect(screen.getByText(/Còn 5 ngày/i)).toBeInTheDocument();
     expect(screen.getByText(/• Tháng /i)).toBeInTheDocument();
+
+    // Switch quick check-in target to Hôm qua (2026-12-27) and mark Công tác
+    fireEvent.click(screen.getByRole('button', { name: 'Hôm qua' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Công tác' }));
+    expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-27', 'business_trip', '');
+
+    // Switch quick check-in target to Ngày mai (2026-12-29) and mark Tập huấn
+    fireEvent.click(screen.getByRole('button', { name: 'Ngày mai' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tập huấn' }));
+    expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-29', 'training', '');
   });
 });

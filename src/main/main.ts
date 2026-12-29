@@ -5,7 +5,7 @@ import type { AppData, NavTab } from '../shared/types';
 import { formatLocalDateKey } from '../shared/lunar';
 import { loadAppData, saveAppDataAtomic, validateImportedData } from './storage';
 import { buildAttendancePrintHtml, buildAttendanceWorkbookBuffer } from './exporter';
-import { runReminderCycle } from './scheduler';
+import { runAttendanceReminderCycle, runReminderCycle } from './scheduler';
 import { createAppTray } from './tray';
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || '';
@@ -54,7 +54,7 @@ function persistAndBroadcast(next: AppData): void {
   broadcastDataUpdated(currentData);
 }
 
-function sendWindowsNotification(title: string, body: string): void {
+function sendWindowsNotification(title: string, body: string, targetTab: NavTab = 'reports'): void {
   if (!Notification.isSupported()) return;
   const notif = new Notification({
     title,
@@ -62,18 +62,34 @@ function sendWindowsNotification(title: string, body: string): void {
     icon: getIconPath(),
   });
   notif.on('click', () => {
-    openMainWindow('reports');
+    openMainWindow(targetTab);
   });
   notif.show();
 }
 
 function checkRemindersNow(): void {
-  const result = runReminderCycle(currentData, new Date(), sendWindowsNotification);
-  if (result.changed) {
-    persistAndBroadcast({
-      ...currentData,
-      notificationLog: result.updatedLog,
-    });
+  const now = new Date();
+  let workingData = currentData;
+  let anyChanged = false;
+
+  const reportRes = runReminderCycle(workingData, now, (t, b) =>
+    sendWindowsNotification(t, b, 'reports')
+  );
+  if (reportRes.changed) {
+    workingData = { ...workingData, notificationLog: reportRes.updatedLog };
+    anyChanged = true;
+  }
+
+  const attRes = runAttendanceReminderCycle(workingData, now, (t, b) =>
+    sendWindowsNotification(t, b, 'calendar')
+  );
+  if (attRes.changed) {
+    workingData = { ...workingData, notificationLog: attRes.updatedLog };
+    anyChanged = true;
+  }
+
+  if (anyChanged) {
+    persistAndBroadcast(workingData);
   }
 }
 
@@ -434,9 +450,9 @@ if (!gotSingleInstanceLock) {
       },
     });
 
-    // Run reminder check shortly after startup and every 30 minutes
+    // Run reminder check shortly after startup and every 1 minute for exact 08:00 / 16:00 / custom reminders
     setTimeout(checkRemindersNow, 3000);
-    reminderTimer = setInterval(checkRemindersNow, 30 * 60 * 1000);
+    reminderTimer = setInterval(checkRemindersNow, 60 * 1000);
   });
 
   app.on('before-quit', () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Download, Monitor, RotateCcw, Upload } from 'lucide-react';
+import { Bell, Clock, Download, Monitor, Plus, RotateCcw, Upload, X } from 'lucide-react';
 import type { AppData, AppSettings } from '../../shared/types';
 
 interface SettingsViewProps {
@@ -14,6 +14,23 @@ export function SettingsView({
   onReplaceAllData,
 }: SettingsViewProps) {
   const [message, setMessage] = useState<string | null>(null);
+  const [customTime, setCustomTime] = useState('17:00');
+
+  const togglePresetTime = (timeStr: string) => {
+    const exists = settings.attendanceReminderTimes.includes(timeStr);
+    const nextTimes = exists
+      ? settings.attendanceReminderTimes.filter((t) => t !== timeStr)
+      : [...settings.attendanceReminderTimes, timeStr].sort();
+    onUpdateSettings({ attendanceReminderTimes: nextTimes });
+  };
+
+  const addCustomTime = () => {
+    if (!/^\d{2}:\d{2}$/.test(customTime)) return;
+    if (settings.attendanceReminderTimes.includes(customTime)) return;
+    onUpdateSettings({
+      attendanceReminderTimes: [...settings.attendanceReminderTimes, customTime].sort(),
+    });
+  };
 
   const handleToggleAutoLaunch = async (checked: boolean) => {
     if (window.electronAPI) {
@@ -165,7 +182,90 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Reminder Time */}
+      {/* Attendance Reminder Schedule (08:00, 16:00, custom) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3.5">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Clock className="w-4 h-4 text-emerald-600" />
+          Nhắc chấm công hàng ngày (08:00, 16:00 hoặc tùy chỉnh)
+        </div>
+
+        <label className="flex items-center justify-between gap-4 cursor-pointer">
+          <div>
+            <div className="text-xs font-semibold text-slate-800">Bật thông báo nhắc chấm công</div>
+            <div className="text-[11px] text-slate-500">
+              Nhắc khi đến giờ mà bạn chưa chấm công trong ngày; bấm thông báo để chấm Hôm qua, Hôm nay hoặc Ngày mai.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.attendanceReminderEnabled}
+            onChange={(e) => onUpdateSettings({ attendanceReminderEnabled: e.target.checked })}
+            className="w-4 h-4 accent-indigo-600"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-600">Mốc nhanh:</span>
+          {['08:00', '16:00'].map((preset) => {
+            const active = settings.attendanceReminderTimes.includes(preset);
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => togglePresetTime(preset)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                  active
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {preset} {active ? '✓' : '+'}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="time"
+            aria-label="Giờ nhắc chấm công tùy chỉnh"
+            value={customTime}
+            onChange={(e) => setCustomTime(e.target.value)}
+            className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200"
+          />
+          <button
+            type="button"
+            onClick={addCustomTime}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Thêm giờ nhắc
+          </button>
+        </div>
+
+        {settings.attendanceReminderTimes.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {settings.attendanceReminderTimes.map((t) => (
+              <span
+                key={t}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 text-xs font-semibold"
+              >
+                {t}
+                <button
+                  type="button"
+                  aria-label={`Xóa mốc ${t}`}
+                  onClick={() => togglePresetTime(t)}
+                  className="hover:text-rose-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Report Reminder Time */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
           <Bell className="w-4 h-4 text-rose-600" />

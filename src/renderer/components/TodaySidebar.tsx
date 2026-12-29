@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BellRing, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import type { AttendanceRecord, AttendanceStatus, ReportItem } from '../../shared/types';
 import {
@@ -6,6 +7,7 @@ import {
   getCanChiMonth,
   getVietnameseHoliday,
   parseDateKey,
+  shiftDateKey,
   solarToLunar,
 } from '../../shared/lunar';
 import { ATTENDANCE_STATUS_LIST, getAttendanceStatusMeta } from '../../shared/attendance';
@@ -26,11 +28,19 @@ export function TodaySidebar({
   onMarkAttendance,
   onOpenReports,
 }: TodaySidebarProps) {
-  const todaySolar = parseDateKey(todayKey);
-  const todayLunar = solarToLunar(todaySolar.year, todaySolar.month, todaySolar.day);
-  const holiday = getVietnameseHoliday(todaySolar, todayLunar);
-  const todayRecord = attendance[todayKey] ?? null;
-  const todayMeta = todayRecord ? getAttendanceStatusMeta(todayRecord.status) : null;
+  const [dayOffset, setDayOffset] = useState<-1 | 0 | 1>(0);
+  const targetKey = dayOffset === 0 ? todayKey : shiftDateKey(todayKey, dayOffset);
+  const targetSolar = parseDateKey(targetKey);
+  const targetLunar = solarToLunar(targetSolar.year, targetSolar.month, targetSolar.day);
+  const holiday = getVietnameseHoliday(targetSolar, targetLunar);
+  const targetRecord = attendance[targetKey] ?? null;
+  const targetMeta = targetRecord ? getAttendanceStatusMeta(targetRecord.status) : null;
+
+  const dayTabs: Array<{ offset: -1 | 0 | 1; label: string }> = [
+    { offset: -1, label: 'Hôm qua' },
+    { offset: 0, label: 'Hôm nay' },
+    { offset: 1, label: 'Ngày mai' },
+  ];
 
   const urgentReports = reports
     .filter((r) => r.status !== 'completed')
@@ -48,16 +58,33 @@ export function TodaySidebar({
 
   return (
     <aside className="flex flex-col gap-4">
-      {/* Today Lunar + Solar Card */}
+      {/* Today / Yesterday / Tomorrow Lunar + Solar Card */}
       <div className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-blue-900 text-white rounded-xl p-4 shadow-md">
-        <div className="text-xs uppercase tracking-wider text-indigo-200 font-semibold">Hôm nay</div>
-        <div className="text-2xl font-bold mt-1">
-          {String(todaySolar.day).padStart(2, '0')}/{String(todaySolar.month).padStart(2, '0')}/{todaySolar.year}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 bg-white/10 p-0.5 rounded-lg">
+            {dayTabs.map((tab) => (
+              <button
+                key={tab.offset}
+                type="button"
+                onClick={() => setDayOffset(tab.offset)}
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  dayOffset === tab.offset
+                    ? 'bg-white text-indigo-900'
+                    : 'text-indigo-100 hover:bg-white/15'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="text-xs text-indigo-100 mt-1">{formatLunarFull(todayLunar)}</div>
+        <div className="text-2xl font-bold mt-2">
+          {String(targetSolar.day).padStart(2, '0')}/{String(targetSolar.month).padStart(2, '0')}/{targetSolar.year}
+        </div>
+        <div className="text-xs text-indigo-100 mt-1">{formatLunarFull(targetLunar)}</div>
         <div className="text-xs text-indigo-200 mt-0.5">
-          Ngày {getCanChiDay(todaySolar.year, todaySolar.month, todaySolar.day)} • Tháng{' '}
-          {getCanChiMonth(todayLunar.year, todayLunar.month)}
+          Ngày {getCanChiDay(targetSolar.year, targetSolar.month, targetSolar.day)} • Tháng{' '}
+          {getCanChiMonth(targetLunar.year, targetLunar.month)}
         </div>
         {holiday && (
           <div className="mt-2 inline-block px-2 py-0.5 rounded-full bg-rose-500/30 border border-rose-300/40 text-xs font-semibold text-rose-100">
@@ -66,19 +93,19 @@ export function TodaySidebar({
         )}
 
         <div className="mt-4 pt-3 border-t border-white/15">
-          {todayMeta ? (
+          {targetMeta ? (
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs">
                 <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
                 <span>
-                  Đã chấm: <strong>{todayMeta.label}</strong>
+                  Đã chấm: <strong>{targetMeta.label}</strong>
                 </span>
               </div>
             </div>
           ) : (
             <button
               type="button"
-              onClick={() => onMarkAttendance(todayKey, 'unit', '')}
+              onClick={() => onMarkAttendance(targetKey, 'unit', '')}
               className="w-full py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors shadow-sm"
             >
               Chấm công: Làm việc tại đơn vị
@@ -88,12 +115,12 @@ export function TodaySidebar({
           {/* Quick 5-status switcher */}
           <div className="mt-2.5 flex flex-wrap gap-1">
             {ATTENDANCE_STATUS_LIST.map((item) => {
-              const active = todayRecord?.status === item.value;
+              const active = targetRecord?.status === item.value;
               return (
                 <button
                   key={item.value}
                   type="button"
-                  onClick={() => onMarkAttendance(todayKey, item.value, todayRecord?.note ?? '')}
+                  onClick={() => onMarkAttendance(targetKey, item.value, targetRecord?.note ?? '')}
                   className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-indigo-900 font-bold'

@@ -164,6 +164,15 @@ export function validateImportedData(raw: unknown): AppData {
     reminderTime: isValidReminderTime(rawSettings.reminderTime)
       ? rawSettings.reminderTime
       : DEFAULT_APP_SETTINGS.reminderTime,
+    attendanceReminderEnabled:
+      typeof rawSettings.attendanceReminderEnabled === 'boolean'
+        ? rawSettings.attendanceReminderEnabled
+        : DEFAULT_APP_SETTINGS.attendanceReminderEnabled,
+    attendanceReminderTimes: Array.isArray(rawSettings.attendanceReminderTimes)
+      ? Array.from(
+          new Set(rawSettings.attendanceReminderTimes.filter((t): t is string => isValidReminderTime(t)))
+        ).sort()
+      : [...DEFAULT_APP_SETTINGS.attendanceReminderTimes],
   };
 
   const notificationLog: Record<string, boolean> = {};

@@ -159,6 +159,15 @@ export function parseDateKey(key: string): SolarDate {
 }
 
 /**
+ * Shift a YYYY-MM-DD local date key by deltaDays (-1 = yesterday, +1 = tomorrow).
+ */
+export function shiftDateKey(key: string, deltaDays: number): string {
+  const s = parseDateKey(key);
+  const shifted = jdToDate(jdFromDate(s.day, s.month, s.year) + deltaDays);
+  return formatSolarDateKey(shifted);
+}
+
+/**
  * Convert solar date (year, month, day) to Vietnamese lunar date (UTC+7).
  */
 export function solarToLunar(year: number, month: number, day: number): LunarDate {

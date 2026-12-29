@@ -104,6 +104,44 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
     expect(saved.remindDays).toEqual([5, 3, 0]);
   });
 
+  it('preserves leap month (isLeap) when editing a lunar report and rejects empty solar date', () => {
+    const leapReport: ReportItem = {
+      id: 'rep-leap',
+      title: 'Việc tháng 6 nhuận',
+      description: '',
+      calendarType: 'lunar',
+      dueDateSolar: '2025-07-25',
+      dueDateLunar: { year: 2025, month: 6, day: 1, isLeap: true },
+      recurrence: 'none',
+      remindDays: [5, 3, 0],
+      status: 'todo',
+      completedAt: null,
+      createdAt: '2025-01-01',
+      updatedAt: '2025-01-01',
+    };
+    const onUpsert = vi.fn();
+
+    render(
+      <ReportsView
+        todayKey="2025-07-20"
+        reports={[leapReport]}
+        onUpsertReport={onUpsert}
+        onDeleteReport={vi.fn()}
+        onToggleComplete={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Sửa báo cáo/i }));
+    const leapCheckbox = screen.getByLabelText(/Tháng nhuận/i) as HTMLInputElement;
+    expect(leapCheckbox.checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu báo cáo/i }));
+    expect(onUpsert).toHaveBeenCalledTimes(1);
+    const saved = onUpsert.mock.calls[0][0] as ReportItem;
+    expect(saved.dueDateLunar).toEqual({ year: 2025, month: 6, day: 1, isLeap: true });
+    expect(saved.dueDateSolar).toBe('2025-07-25');
+  });
+
   it('renders MiniWidget with today solar/lunar date, quick attendance, and upcoming reports', () => {
     const onMarkAttendance = vi.fn();
     const onOpenMain = vi.fn();

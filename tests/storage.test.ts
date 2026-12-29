@@ -69,4 +69,35 @@ describe('Atomic local JSON storage', () => {
     expect(valid.settings.minimizeToTray).toBe(true); // defaulted
     expect(valid.attendance['2026-12-29'].status).toBe('business_trip');
   });
+
+  it('rejects out-of-range reminderTime and invalid dueDateSolar/dueDateLunar entries', () => {
+    const cleaned = validateImportedData({
+      version: 1,
+      attendance: {},
+      reports: [
+        {
+          id: 'bad-date',
+          title: 'Bad',
+          dueDateSolar: 'not-a-date',
+        },
+        {
+          id: 'good-lunar',
+          title: 'Good',
+          calendarType: 'lunar',
+          dueDateSolar: '2025-07-25',
+          dueDateLunar: { year: 2025, month: 6, day: 1, isLeap: true },
+        },
+      ],
+      settings: { reminderTime: '25:70' },
+    });
+    expect(cleaned.settings.reminderTime).toBe('08:30');
+    expect(cleaned.reports).toHaveLength(1);
+    expect(cleaned.reports[0].id).toBe('good-lunar');
+    expect(cleaned.reports[0].dueDateLunar).toEqual({
+      year: 2025,
+      month: 6,
+      day: 1,
+      isLeap: true,
+    });
+  });
 });

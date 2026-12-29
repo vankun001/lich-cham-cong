@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_APP_DATA,
   type AppData,
@@ -22,6 +22,7 @@ function loadBrowserFallback(): AppData {
 
 export function useAppData() {
   const [data, setData] = useState<AppData>(DEFAULT_APP_DATA);
+  const dataRef = useRef<AppData>(DEFAULT_APP_DATA);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -30,19 +31,25 @@ export function useAppData() {
     if (api) {
       api.loadData().then((loaded) => {
         if (mounted) {
+          dataRef.current = loaded;
           setData(loaded);
           setLoading(false);
         }
       });
       const unsub = api.onDataUpdated((updated) => {
-        if (mounted) setData(updated);
+        if (mounted) {
+          dataRef.current = updated;
+          setData(updated);
+        }
       });
       return () => {
         mounted = false;
         unsub();
       };
     } else {
-      setData(loadBrowserFallback());
+      const fallback = loadBrowserFallback();
+      dataRef.current = fallback;
+      setData(fallback);
       setLoading(false);
       return () => {
         mounted = false;
@@ -51,19 +58,18 @@ export function useAppData() {
   }, []);
 
   const persist = useCallback((updater: (prev: AppData) => AppData) => {
-    setData((prev) => {
-      const next = updater(prev);
-      if (window.electronAPI) {
-        window.electronAPI.saveData(next);
-      } else {
-        try {
-          window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore quota error
-        }
+    const next = updater(dataRef.current);
+    dataRef.current = next;
+    setData(next);
+    if (window.electronAPI) {
+      window.electronAPI.saveData(next);
+    } else {
+      try {
+        window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota error
       }
-      return next;
-    });
+    }
   }, []);
 
   const markAttendance = useCallback(
@@ -125,10 +131,30 @@ export function useAppData() {
   const upsertReport = useCallback(
     (report: ReportItem) => {
       persist((prev) => {
-        const exists = prev.reports.some((r) => r.id === report.id);
-        const reports = exists
+        const existing = prev.reports.find((r) => r.id === report.id);
+        const reports = existing
           ? prev.reports.map((r) => (r.id === report.id ? report : r))
           : [report, ...prev.reports];
+
+        const transitionedToCompleted =
+          report.status === 'completed' && (!existing || existing.status !== 'completed');
+        if (transitionedToCompleted && report.recurrence !== 'none') {
+          const nextDue = computeNextOccurrence(report);
+          if (nextDue) {
+            const nowIso = new Date().toISOString();
+            const nextReport: ReportItem = {
+              ...report,
+              id: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              dueDateSolar: nextDue.dueDateSolar,
+              dueDateLunar: nextDue.dueDateLunar,
+              status: 'todo',
+              completedAt: null,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            };
+            reports.unshift(nextReport);
+          }
+        }
         return { ...prev, reports };
       });
     },
@@ -198,6 +224,7 @@ export function useAppData() {
   );
 
   const replaceAllData = useCallback((nextData: AppData) => {
+    dataRef.current = nextData;
     setData(nextData);
   }, []);
 

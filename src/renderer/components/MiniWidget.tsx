@@ -3,6 +3,7 @@ import type { AttendanceRecord, AttendanceStatus, NavTab, ReportItem } from '../
 import {
   formatLunarFull,
   getCanChiDay,
+  getCanChiMonth,
   getVietnameseHoliday,
   parseDateKey,
   solarToLunar,
@@ -95,7 +96,8 @@ export function MiniWidget({
           {formatLunarFull(todayLunar)}
         </div>
         <div className="text-[11px] text-slate-400">
-          Ngày {getCanChiDay(todaySolar.year, todaySolar.month, todaySolar.day)}
+          Ngày {getCanChiDay(todaySolar.year, todaySolar.month, todaySolar.day)} • Tháng{' '}
+          {getCanChiMonth(todayLunar.year, todayLunar.month)}
         </div>
 
         <div className="mt-2.5">

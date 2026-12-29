@@ -33,8 +33,21 @@ export function App() {
     replaceAllData,
   } = useAppData();
 
-  const todayKey = formatLocalDateKey(new Date());
+  const [todayKey, setTodayKey] = useState(() => formatLocalDateKey(new Date()));
   const todaySolar = parseDateKey(todayKey);
+
+  useEffect(() => {
+    const refreshToday = () => {
+      const next = formatLocalDateKey(new Date());
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const timer = setInterval(refreshToday, 60 * 1000);
+    window.addEventListener('focus', refreshToday);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshToday);
+    };
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => setWidgetMode(isWidgetHash());

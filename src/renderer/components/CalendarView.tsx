@@ -6,6 +6,7 @@ import {
   formatLunarShort,
   formatSolarDateKey,
   getCanChiDay,
+  getCanChiMonth,
   getVietnameseHoliday,
   parseDateKey,
   solarToLunar,
@@ -289,7 +290,9 @@ export function CalendarView({
               )}
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
-              Âm lịch: {formatLunarFull(selectedLunar)} • Ngày {getCanChiDay(selectedSolar.year, selectedSolar.month, selectedSolar.day)}
+              Âm lịch: {formatLunarFull(selectedLunar)} • Ngày{' '}
+              {getCanChiDay(selectedSolar.year, selectedSolar.month, selectedSolar.day)} • Tháng{' '}
+              {getCanChiMonth(selectedLunar.year, selectedLunar.month)}
             </div>
           </div>
           <button

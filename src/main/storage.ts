@@ -17,6 +17,43 @@ const VALID_ATTENDANCE_STATUSES = new Set<AttendanceStatus>([
   'annual_leave',
 ]);
 
+function isValidSolarDateKey(key: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const [y, m, d] = key.split('-').map(Number);
+  if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function isValidReminderTime(val: unknown): val is string {
+  if (typeof val !== 'string' || !/^\d{2}:\d{2}$/.test(val)) return false;
+  const [h, m] = val.split(':').map(Number);
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
+function sanitizeLunarDate(raw: unknown): ReportItem['dueDateLunar'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const l = raw as Record<string, unknown>;
+  if (
+    typeof l.day === 'number' &&
+    Number.isInteger(l.day) &&
+    l.day >= 1 &&
+    l.day <= 30 &&
+    typeof l.month === 'number' &&
+    Number.isInteger(l.month) &&
+    l.month >= 1 &&
+    l.month <= 12 &&
+    typeof l.year === 'number' &&
+    Number.isInteger(l.year) &&
+    l.year >= 1900 &&
+    l.year <= 2100 &&
+    typeof l.isLeap === 'boolean'
+  ) {
+    return { day: l.day, month: l.month, year: l.year, isLeap: l.isLeap };
+  }
+  return null;
+}
+
 function cloneDefaultData(): AppData {
   return {
     version: DEFAULT_APP_DATA.version,
@@ -61,19 +98,22 @@ export function validateImportedData(raw: unknown): AppData {
   for (const item of obj.reports) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
-    if (typeof r.id !== 'string' || typeof r.title !== 'string' || typeof r.dueDateSolar !== 'string') {
+    if (
+      typeof r.id !== 'string' ||
+      typeof r.title !== 'string' ||
+      typeof r.dueDateSolar !== 'string' ||
+      !isValidSolarDateKey(r.dueDateSolar)
+    ) {
       continue;
     }
+    const cleanLunar = sanitizeLunarDate(r.dueDateLunar);
     cleanReports.push({
       id: r.id,
       title: r.title,
       description: typeof r.description === 'string' ? r.description : '',
-      calendarType: r.calendarType === 'lunar' ? 'lunar' : 'solar',
+      calendarType: r.calendarType === 'lunar' && cleanLunar ? 'lunar' : 'solar',
       dueDateSolar: r.dueDateSolar,
-      dueDateLunar:
-        r.dueDateLunar && typeof r.dueDateLunar === 'object'
-          ? (r.dueDateLunar as ReportItem['dueDateLunar'])
-          : null,
+      dueDateLunar: cleanLunar,
       recurrence:
         r.recurrence === 'monthly' || r.recurrence === 'quarterly' || r.recurrence === 'yearly'
           ? r.recurrence
@@ -121,10 +161,9 @@ export function validateImportedData(raw: unknown): AppData {
             y: (rawSettings.widgetPosition as { x: number; y: number }).y,
           }
         : null,
-    reminderTime:
-      typeof rawSettings.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(rawSettings.reminderTime)
-        ? rawSettings.reminderTime
-        : DEFAULT_APP_SETTINGS.reminderTime,
+    reminderTime: isValidReminderTime(rawSettings.reminderTime)
+      ? rawSettings.reminderTime
+      : DEFAULT_APP_SETTINGS.reminderTime,
   };
 
   const notificationLog: Record<string, boolean> = {};

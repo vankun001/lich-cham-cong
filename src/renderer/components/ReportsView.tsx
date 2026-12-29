@@ -71,6 +71,7 @@ export function ReportsView({
   const [lunarDay, setLunarDay] = useState(todayLunar.day);
   const [lunarMonth, setLunarMonth] = useState(todayLunar.month);
   const [lunarYear, setLunarYear] = useState(todayLunar.year);
+  const [lunarIsLeap, setLunarIsLeap] = useState(todayLunar.isLeap);
   const [recurrence, setRecurrence] = useState<RecurrenceType>('none');
   const [status, setStatus] = useState<ReportStatus>('todo');
   const [remind5, setRemind5] = useState(true);
@@ -90,6 +91,7 @@ export function ReportsView({
     setLunarDay(baseLunar.day);
     setLunarMonth(baseLunar.month);
     setLunarYear(baseLunar.year);
+    setLunarIsLeap(baseLunar.isLeap);
     setRecurrence('none');
     setStatus('todo');
     setRemind5(true);
@@ -110,6 +112,7 @@ export function ReportsView({
     setLunarDay(l.day);
     setLunarMonth(l.month);
     setLunarYear(l.year);
+    setLunarIsLeap(l.isLeap);
     setRecurrence(r.recurrence);
     setStatus(r.status);
     setRemind5(r.remindDays.includes(5));
@@ -126,8 +129,8 @@ export function ReportsView({
 
   const convertedSolarPreview = useMemo(() => {
     if (calendarType !== 'lunar') return null;
-    return lunarToSolar(lunarYear, lunarMonth, lunarDay, false);
-  }, [calendarType, lunarYear, lunarMonth, lunarDay]);
+    return lunarToSolar(lunarYear, lunarMonth, lunarDay, lunarIsLeap);
+  }, [calendarType, lunarYear, lunarMonth, lunarDay, lunarIsLeap]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,14 +141,19 @@ export function ReportsView({
 
     let finalSolar = dueDateSolar;
     let finalLunar = null;
-    if (calendarType === 'lunar') {
-      const converted = lunarToSolar(lunarYear, lunarMonth, lunarDay, false);
+    if (calendarType === 'solar') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDateSolar)) {
+        setFormError('Vui lòng chọn ngày hạn nộp hợp lệ.');
+        return;
+      }
+    } else {
+      const converted = lunarToSolar(lunarYear, lunarMonth, lunarDay, lunarIsLeap);
       if (!converted) {
-        setFormError('Ngày âm lịch không tồn tại (tháng âm này chỉ có 29 ngày).');
+        setFormError('Ngày âm lịch không tồn tại trong tháng/năm đã chọn.');
         return;
       }
       finalSolar = formatSolarDateKey(converted);
-      finalLunar = { year: lunarYear, month: lunarMonth, day: lunarDay, isLeap: false };
+      finalLunar = { year: lunarYear, month: lunarMonth, day: lunarDay, isLeap: lunarIsLeap };
     }
 
     const remindDays: number[] = [];
@@ -501,6 +509,14 @@ export function ReportsView({
                       />
                     </div>
                   </div>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={lunarIsLeap}
+                      onChange={(e) => setLunarIsLeap(e.target.checked)}
+                    />
+                    <span>Tháng nhuận</span>
+                  </label>
                   <div className="text-[11px] text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg">
                     {convertedSolarPreview
                       ? `Tương ứng Dương lịch: ${String(convertedSolarPreview.day).padStart(2, '0')}/${String(

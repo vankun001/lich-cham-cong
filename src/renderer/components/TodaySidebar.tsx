@@ -3,6 +3,7 @@ import type { AttendanceRecord, AttendanceStatus, ReportItem } from '../../share
 import {
   formatLunarFull,
   getCanChiDay,
+  getCanChiMonth,
   getVietnameseHoliday,
   parseDateKey,
   solarToLunar,
@@ -55,7 +56,8 @@ export function TodaySidebar({
         </div>
         <div className="text-xs text-indigo-100 mt-1">{formatLunarFull(todayLunar)}</div>
         <div className="text-xs text-indigo-200 mt-0.5">
-          Ngày {getCanChiDay(todaySolar.year, todaySolar.month, todaySolar.day)}
+          Ngày {getCanChiDay(todaySolar.year, todaySolar.month, todaySolar.day)} • Tháng{' '}
+          {getCanChiMonth(todayLunar.year, todayLunar.month)}
         </div>
         {holiday && (
           <div className="mt-2 inline-block px-2 py-0.5 rounded-full bg-rose-500/30 border border-rose-300/40 text-xs font-semibold text-rose-100">

@@ -90,10 +90,11 @@ describe('CalendarView & TodaySidebar UI', () => {
     fireEvent.click(quickBtn);
     expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-28', 'unit', '');
 
-    // Both 3-day and 5-day reports appear
+    // Both 3-day and 5-day reports appear, and Can Chi month is displayed
     expect(screen.getByText('Báo cáo tổng kết quý IV')).toBeInTheDocument();
     expect(screen.getByText('Kế hoạch công tác tháng 1')).toBeInTheDocument();
     expect(screen.getByText(/Còn 3 ngày/i)).toBeInTheDocument();
     expect(screen.getByText(/Còn 5 ngày/i)).toBeInTheDocument();
+    expect(screen.getByText(/• Tháng /i)).toBeInTheDocument();
   });
 });

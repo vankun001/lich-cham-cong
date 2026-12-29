@@ -99,6 +99,12 @@ function createMainWindow(): BrowserWindow {
     if (!isQuitting && currentData.settings.minimizeToTray) {
       event.preventDefault();
       win.hide();
+    } else if (!isQuitting) {
+      isQuitting = true;
+      if (reminderTimer) clearInterval(reminderTimer);
+      if (widgetWindow && !widgetWindow.isDestroyed()) widgetWindow.close();
+      tray?.destroy();
+      app.quit();
     }
   });
 
@@ -146,14 +152,13 @@ function createWidgetWindow(): BrowserWindow {
     moveTimeout = setTimeout(() => {
       if (win.isDestroyed()) return;
       const [x, y] = win.getPosition();
-      currentData = {
+      persistAndBroadcast({
         ...currentData,
         settings: {
           ...currentData.settings,
           widgetPosition: { x, y },
         },
-      };
-      saveAppDataAtomic(getDataFilePath(), currentData);
+      });
     }, 350);
   });
 
@@ -165,14 +170,25 @@ function createWidgetWindow(): BrowserWindow {
 }
 
 function openMainWindow(tab?: NavTab): void {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  const wasCreated = !mainWindow || mainWindow.isDestroyed();
+  if (wasCreated) {
     mainWindow = createMainWindow();
   }
+  if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
   if (tab) {
-    mainWindow.webContents.send('app:navigate', tab);
+    if (wasCreated || mainWindow.webContents.isLoading()) {
+      const targetWin = mainWindow;
+      targetWin.webContents.once('did-finish-load', () => {
+        if (!targetWin.isDestroyed()) {
+          targetWin.webContents.send('app:navigate', tab);
+        }
+      });
+    } else {
+      mainWindow.webContents.send('app:navigate', tab);
+    }
   }
 }
 
@@ -210,7 +226,15 @@ function registerIpcHandlers(): void {
   ipcMain.handle('data:save', (_event, nextData: AppData) => {
     try {
       const validated = validateImportedData(nextData);
-      persistAndBroadcast(validated);
+      // Merge main-process-owned notificationLog so renderer saves never lose sent markers
+      const merged: AppData = {
+        ...validated,
+        notificationLog: {
+          ...currentData.notificationLog,
+          ...validated.notificationLog,
+        },
+      };
+      persistAndBroadcast(merged);
       checkRemindersNow();
       return { ok: true };
     } catch (err) {

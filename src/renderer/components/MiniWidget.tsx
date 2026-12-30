@@ -333,8 +333,11 @@ export function MiniWidget({
         style={{ backgroundColor: glassBg }}
         className={`h-full w-full rounded-2xl border ${borderGlass} backdrop-blur-md shadow-xl flex flex-col overflow-hidden ${textPrimary}`}
       >
-        {/* TOP HORIZONTAL BAR (draggable) */}
-        <div className="drag-region px-3.5 py-2 flex items-center gap-3 shrink-0 min-h-[92px]">
+        {/* TOP HORIZONTAL BAR (draggable in both Electron & Tauri) */}
+        <div
+          data-tauri-drag-region
+          className="drag-region px-3.5 py-2 flex items-center gap-3 shrink-0 min-h-[92px]"
+        >
           {/* 1. Weather + Region Selector */}
           <div className={`no-drag shrink-0 pr-3 border-r ${dividerGlass} min-w-[164px]`}>
             <div className="flex items-center justify-between gap-1.5">

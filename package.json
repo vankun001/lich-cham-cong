@@ -17,6 +17,7 @@
     "dist:win": "npm.cmd run build && electron-builder --win portable"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.2.0",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

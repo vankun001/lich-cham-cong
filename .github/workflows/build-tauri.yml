@@ -1,0 +1,65 @@
+name: Build Tauri Windows (.exe)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'package.json'
+      - '.github/workflows/build-tauri.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Run unit tests & TypeScript check
+        run: |
+          npx vitest run
+          npx tsc --noEmit
+
+      - name: Build Tauri Windows executable (~5-8 MB)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v2.0.0-tauri
+          releaseName: 'Lịch Chấm Công v2.0.0 (Tauri Siêu Nhẹ)'
+          releaseBody: |
+            Bản **Tauri v2 (WebView2)** siêu nhẹ (~5–8 MB, giảm hơn 90% dung lượng so với bản Electron ~72 MB):
+            - **Lich-Cham-Cong-Tauri-Portable.exe**: Chạy ngay không cần cài đặt.
+            - **File cài đặt NSIS (`*-setup.exe`)**: Cài đặt vào Windows & tạo shortcut Desktop/Start Menu.
+          releaseDraft: false
+          prerelease: false
+
+      - name: Upload standalone Portable .exe to Release v2.0.0-tauri
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Copy-Item "src-tauri\target\release\lich-cham-cong.exe" "Lich-Cham-Cong-Tauri-Portable.exe"
+          gh release upload v2.0.0-tauri "Lich-Cham-Cong-Tauri-Portable.exe" --clobber

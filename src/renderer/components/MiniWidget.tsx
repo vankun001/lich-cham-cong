@@ -79,7 +79,7 @@ interface MiniWidgetProps {
     widgetTheme?: WidgetTheme;
     widgetDockMode?: WidgetDockMode;
   }) => void;
-  onResize?: (width: number, height: number, anchorBottom?: boolean) => void;
+  onResize?: (width: number, height: number, dockMode?: WidgetDockMode) => void;
 }
 
 type ExpandedPanel = null | 'month' | 'attendance' | 'reports' | 'appearance' | 'location';
@@ -201,8 +201,22 @@ export function MiniWidget({
 }: MiniWidgetProps) {
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [panel, setPanel] = useState<ExpandedPanel>(null);
-  const [pillExpanded, setPillExpanded] = useState(false);
   const [workNoteDraft, setWorkNoteDraft] = useState(attendance[todayKey]?.note ?? '');
+  const [clockText, setClockText] = useState(() => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
+
+  useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setClockText(
+        `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      );
+    };
+    const timer = setInterval(tick, 10000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Location search state (xã, phường, huyện, tỉnh)
   const [locQuery, setLocQuery] = useState('');
@@ -238,43 +252,41 @@ export function MiniWidget({
 
   const hasUrgentReports = upcomingWithin7Days.length > 0;
 
-  const isBottomLeft = widgetDockMode === 'bottom_left';
+  const isPillDock = widgetDockMode === 'bottom_right' || widgetDockMode === 'bottom_left';
 
   useEffect(() => {
     if (!onResize) return;
-    if (isBottomLeft) {
-      if (!pillExpanded) {
-        onResize(360, 46, true);
+    if (isPillDock) {
+      if (panel === null) {
+        onResize(520, 46, widgetDockMode);
       } else if (panel === 'month') {
-        onResize(940, 450, true);
+        onResize(560, 420, widgetDockMode);
       } else if (panel === 'location') {
-        onResize(940, 355, true);
+        onResize(560, 310, widgetDockMode);
       } else if (panel === 'reports') {
-        onResize(940, 330, true);
+        onResize(560, 300, widgetDockMode);
       } else if (panel === 'attendance') {
-        onResize(940, 340, true);
+        onResize(560, 270, widgetDockMode);
       } else if (panel === 'appearance') {
-        onResize(940, 265, true);
-      } else {
-        onResize(940, 158, true);
+        onResize(560, 200, widgetDockMode);
       }
       return;
     }
 
     if (panel === 'month') {
-      onResize(0, 410, false);
+      onResize(0, 410, 'top_bar');
     } else if (panel === 'location') {
-      onResize(0, 310, false);
+      onResize(0, 310, 'top_bar');
     } else if (panel === 'reports') {
-      onResize(0, 290, false);
+      onResize(0, 290, 'top_bar');
     } else if (panel === 'attendance') {
-      onResize(0, 295, false);
+      onResize(0, 295, 'top_bar');
     } else if (panel === 'appearance') {
-      onResize(0, 220, false);
+      onResize(0, 220, 'top_bar');
     } else {
-      onResize(0, 112, false);
+      onResize(0, 112, 'top_bar');
     }
-  }, [isBottomLeft, pillExpanded, panel, onResize]);
+  }, [isPillDock, widgetDockMode, panel, onResize]);
 
   const handleSearchLocation = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -359,53 +371,524 @@ export function MiniWidget({
   const todayRecord = attendance[todayKey] ?? null;
   const todayLunar = solarToLunar(todaySolar.year, todaySolar.month, todaySolar.day);
 
-  // Compact Smooth-style Glass Pill docked at bottom-left of Windows 11 taskbar
-  if (isBottomLeft && !pillExpanded) {
+  // Smooth 0.7.1 style: Compact glass island pill docked on Taskbar (bottom-right or bottom-left)
+  // Popover rises UPWARD above the pill when clicking Weather, Calendar, Attendance, Reports, or Settings
+  if (isPillDock) {
     return (
-      <div className="h-full w-full p-0.5 select-none bg-transparent flex items-center">
-        <button
-          type="button"
-          aria-label="Mở bảng Lịch Âm – Thời Tiết – Chấm công"
-          onClick={() => setPillExpanded(true)}
+      <div className="h-full w-full p-0.5 select-none bg-transparent flex flex-col justify-end gap-1.5">
+        {/* UPWARD POPOVER CARD */}
+        {panel !== null && (
+          <div
+            style={{ backgroundColor: glassBg }}
+            className={`flex-1 min-h-0 w-full rounded-2xl border ${borderGlass} backdrop-blur-md shadow-2xl flex flex-col overflow-hidden ${textPrimary}`}
+          >
+            <div className={`px-3.5 py-2 border-b ${dividerGlass} flex items-center justify-between shrink-0`}>
+              <span className="text-xs font-bold">
+                {panel === 'location' && `Thời tiết • ${currentLocationLabel}`}
+                {panel === 'month' && `Lịch Âm – Dương • Tháng ${viewMonth}/${viewYear}`}
+                {panel === 'attendance' &&
+                  `Chấm công ngày ${String(targetSolar.day).padStart(2, '0')}/${String(targetSolar.month).padStart(2, '0')}/${targetSolar.year}`}
+                {panel === 'reports' && 'Báo cáo & Nhắc việc (≤ 7 ngày)'}
+                {panel === 'appearance' && 'Tùy chỉnh giao diện kính mờ'}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title="Mở ứng dụng đầy đủ"
+                  onClick={() => onOpenMain('calendar')}
+                  className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Đóng bảng"
+                  onClick={() => setPanel(null)}
+                  className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {panel === 'attendance' && (
+              <div className="flex-1 p-3.5 flex flex-col justify-between gap-2.5 overflow-y-auto">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {dayTabs.map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => selectDate(tab.key)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          selectedKey === tab.key
+                            ? 'bg-indigo-500 text-white'
+                            : isDark
+                            ? 'bg-white/10 text-slate-200 hover:bg-white/20'
+                            : 'bg-slate-200/80 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMain('attendance')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-[11px] font-bold"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    Chấm cả tháng
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {ATTENDANCE_STATUS_LIST.map((st) => {
+                    const active = targetRecord?.status === st.value;
+                    return (
+                      <button
+                        key={st.value}
+                        type="button"
+                        onClick={() => onMarkAttendance(selectedKey, st.value, workNoteDraft)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                          active
+                            ? `${st.badgeClass} ring-2 ring-indigo-400`
+                            : isDark
+                            ? 'bg-slate-800/80 border-white/15 text-slate-100 hover:bg-slate-700'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {active && <CheckCircle2 className="w-3.5 h-3.5 inline mr-1" />}
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={workNoteDraft}
+                    onChange={(e) => setWorkNoteDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        onMarkAttendance(selectedKey, targetRecord?.status ?? 'unit', workNoteDraft);
+                      }
+                    }}
+                    placeholder="Nội dung công việc thực hiện trong ngày..."
+                    className={`flex-1 text-xs px-2.5 py-1.5 rounded-lg border outline-none ${
+                      isDark
+                        ? 'bg-slate-900/75 border-white/20 text-white placeholder:text-slate-400'
+                        : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onMarkAttendance(selectedKey, targetRecord?.status ?? 'unit', workNoteDraft)
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shrink-0"
+                  >
+                    Lưu
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {panel === 'month' && (
+              <div className="flex-1 p-3 overflow-y-auto">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Tháng trước"
+                      onClick={goPrevMonth}
+                      className="p-1 rounded hover:bg-white/15"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-xs font-bold">
+                      Tháng {viewMonth} / {viewYear}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Tháng sau"
+                      onClick={goNextMonth}
+                      className="p-1 rounded hover:bg-white/15"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <span className={`text-[10px] ${textSecondary}`}>
+                    {formatLunarFull(targetLunar)} ({getCanChiDay(targetSolar.year, targetSolar.month, targetSolar.day)})
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                  {WEEKDAY_HEADERS.map((wd, idx) => (
+                    <div key={wd} className={`text-[10px] font-bold ${idx >= 5 ? 'text-rose-400' : textMuted}`}>
+                      {wd}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {monthCells.map((cell) => {
+                    const lunar = solarToLunar(cell.year, cell.month, cell.day);
+                    const rec = attendance[cell.dateKey];
+                    const meta = rec ? getAttendanceStatusMeta(rec.status) : null;
+                    const hasRep = activeReportDates.has(cell.dateKey);
+                    const isToday = cell.dateKey === todayKey;
+                    const isSelected = cell.dateKey === selectedKey;
+                    const isLunarSpecial = lunar.day === 1 || lunar.day === 15;
+                    return (
+                      <button
+                        key={cell.dateKey}
+                        type="button"
+                        data-testid={`widget-day-${cell.dateKey}`}
+                        onClick={() => selectDate(cell.dateKey)}
+                        className={`py-1 rounded-lg flex flex-col items-center justify-center transition-colors ${
+                          isSelected
+                            ? 'bg-indigo-500 text-white'
+                            : isToday
+                            ? isDark
+                              ? 'bg-indigo-500/30 text-white ring-1 ring-indigo-400'
+                              : 'bg-indigo-100 text-indigo-900'
+                            : cell.inCurrentMonth
+                            ? isDark
+                              ? 'hover:bg-white/10 text-slate-100'
+                              : 'hover:bg-slate-100 text-slate-800'
+                            : isDark
+                            ? 'text-slate-600'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        <span className="text-[11px] font-bold leading-tight">{cell.day}</span>
+                        <span
+                          className={`text-[8px] leading-tight ${
+                            isSelected ? 'text-indigo-100' : isLunarSpecial ? 'text-rose-400 font-bold' : textMuted
+                          }`}
+                        >
+                          {formatLunarShort(lunar)}
+                        </span>
+                        <div className="flex items-center gap-0.5 h-1.5 mt-0.5">
+                          {meta && <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />}
+                          {hasRep && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {panel === 'location' && (
+              <div className="flex-1 p-3.5 flex flex-col gap-2.5 overflow-y-auto">
+                <div className="flex items-center gap-1.5">
+                  <form onSubmit={handleSearchLocation} className="flex-1 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={locQuery}
+                      onChange={(e) => setLocQuery(e.target.value)}
+                      placeholder="Nhập tên xã, phường, huyện, tỉnh..."
+                      className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs border outline-none ${
+                        isDark
+                          ? 'bg-slate-900/80 border-white/20 text-white placeholder:text-slate-400'
+                          : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      disabled={locSearching}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold"
+                    >
+                      {locSearching ? '...' : 'Tìm'}
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeWeatherCity?.('auto');
+                      setPanel(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-bold"
+                  >
+                    <LocateFixed className="w-3.5 h-3.5" />
+                    Định vị
+                  </button>
+                </div>
+
+                {locResults.length > 0 && (
+                  <div className="grid grid-cols-1 gap-1">
+                    {locResults.map((cand) => (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectCustomLocation?.({
+                            name: cand.displayName,
+                            latitude: cand.latitude,
+                            longitude: cand.longitude,
+                          });
+                          setPanel(null);
+                        }}
+                        className={`text-left px-2.5 py-1.5 rounded-lg border text-xs ${
+                          isDark
+                            ? 'bg-slate-800/80 border-white/15 hover:bg-indigo-500/30'
+                            : 'bg-white border-slate-200 hover:bg-indigo-50'
+                        }`}
+                      >
+                        <div className="font-bold truncate">{cand.name}</div>
+                        <div className={`text-[10px] truncate ${textMuted}`}>{cand.displayName}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1">
+                  {VIETNAM_WEATHER_CITIES.slice(0, 10).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeWeatherCity?.(c.id);
+                        setPanel(null);
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                        weatherCity === c.id
+                          ? 'bg-indigo-500 border-indigo-400 text-white'
+                          : isDark
+                          ? 'bg-white/10 border-white/10 text-slate-200 hover:bg-white/20'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {c.city}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {panel === 'reports' && (
+              <div className="flex-1 p-3.5 flex flex-col gap-2 overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] font-semibold ${textSecondary}`}>
+                    {hasUrgentReports
+                      ? `Có ${upcomingWithin7Days.length} báo cáo cần nộp trong 7 ngày tới`
+                      : 'Không có báo cáo gấp trong 7 ngày tới.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMain('reports')}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-[11px] font-bold"
+                  >
+                    Quản lý báo cáo
+                  </button>
+                </div>
+
+                {hasUrgentReports && (
+                  <div className="space-y-1.5">
+                    {upcomingWithin7Days.map(({ report, diff }) => (
+                      <button
+                        key={report.id}
+                        type="button"
+                        onClick={() => onOpenMain('reports')}
+                        className={`w-full text-left p-2 rounded-lg border text-xs ${
+                          diff <= 3
+                            ? 'bg-rose-500/20 border-rose-400/50'
+                            : diff <= 5
+                            ? 'bg-amber-500/20 border-amber-400/50'
+                            : isDark
+                            ? 'bg-white/5 border-white/15'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="font-bold truncate">{report.title}</div>
+                        <div className={`text-[10px] mt-0.5 ${textSecondary}`}>
+                          {formatCountdownLabel(report, todayKey)} • {report.dueDateSolar}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {panel === 'appearance' && (
+              <div className="flex-1 p-3.5 flex flex-col gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-bold whitespace-nowrap">
+                    Độ trong suốt ({Math.round(clampedOpacity * 100)}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={35}
+                    max={98}
+                    value={Math.round(clampedOpacity * 100)}
+                    onChange={(e) =>
+                      onUpdateAppearance?.({ widgetOpacity: Number(e.target.value) / 100 })
+                    }
+                    className="flex-1 accent-indigo-500"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAppearance?.({ widgetTheme: 'dark' })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                      isDark ? 'bg-indigo-500 border-indigo-400 text-white' : 'bg-white border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    Kính tối
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAppearance?.({ widgetTheme: 'light' })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                      !isDark ? 'bg-indigo-500 border-indigo-400 text-white' : 'bg-white/10 border-white/15 text-slate-200'
+                    }`}
+                  >
+                    Kính sáng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAppearance?.({ widgetDockMode: 'bottom_right' })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                      widgetDockMode === 'bottom_right'
+                        ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                        : 'bg-white/10 border-white/15'
+                    }`}
+                  >
+                    Phải Taskbar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAppearance?.({ widgetDockMode: 'bottom_left' })}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                      widgetDockMode === 'bottom_left'
+                        ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                        : 'bg-white/10 border-white/15'
+                    }`}
+                  >
+                    Trái Taskbar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateAppearance?.({ widgetDockMode: 'top_bar' });
+                      setPanel(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-white/10 border-white/15"
+                  >
+                    Thanh trên cùng
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* COMPACT SMOOTH GLASS PILL BAR (always anchored at bottom) */}
+        <div
           style={{ backgroundColor: glassBg }}
-          className={`w-full h-full px-3 rounded-xl border ${borderGlass} backdrop-blur-md shadow-lg flex items-center justify-between gap-2.5 transition-all hover:brightness-110 ${textPrimary}`}
+          className={`h-[42px] shrink-0 w-full px-2.5 rounded-xl border ${borderGlass} backdrop-blur-md shadow-xl flex items-center justify-between gap-1.5 ${textPrimary}`}
         >
-          <div className="flex items-center gap-1.5 min-w-0">
+          {/* 1. Weather + Temp */}
+          <button
+            type="button"
+            aria-label="Thời tiết & chọn vùng"
+            onClick={() => togglePanel('location')}
+            className={`px-2 py-1 rounded-lg flex items-center gap-1.5 transition-colors ${
+              panel === 'location' ? 'bg-indigo-500 text-white' : 'hover:bg-white/15'
+            }`}
+          >
             <WeatherGlyph icon={weather?.icon ?? 'cloud'} isDark={isDark} />
-            <span className="text-sm font-extrabold leading-none">
+            <span className="text-xs font-extrabold leading-none">
               {weather ? `${weather.temperature}°C` : '--°'}
             </span>
-            <span className={`text-[10px] truncate max-w-[82px] ${textSecondary}`}>
-              {currentLocationLabel.split(',')[0]}
-            </span>
-          </div>
+          </button>
 
-          <div className={`h-4 w-px ${isDark ? 'bg-white/20' : 'bg-slate-300'}`} />
+          <div className={`h-4 w-px ${isDark ? 'bg-white/15' : 'bg-slate-300'}`} />
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* 2. Live Time */}
+          <span
+            data-testid="widget-live-clock"
+            className="text-xs font-extrabold tracking-tight px-1 shrink-0"
+          >
+            {clockText}
+          </span>
+
+          <div className={`h-4 w-px ${isDark ? 'bg-white/15' : 'bg-slate-300'}`} />
+
+          {/* 3. Solar + Lunar Date */}
+          <button
+            type="button"
+            aria-label="Lịch Âm – Dương"
+            onClick={() => togglePanel('month')}
+            className={`px-2 py-1 rounded-lg flex items-center gap-1.5 transition-colors ${
+              panel === 'month' ? 'bg-indigo-500 text-white' : 'hover:bg-white/15'
+            }`}
+          >
             <span className="text-xs font-bold">
               {String(todaySolar.day).padStart(2, '0')}/{String(todaySolar.month).padStart(2, '0')}
             </span>
-            <span className={`text-[10px] font-semibold ${isDark ? 'text-amber-300' : 'text-rose-600'}`}>
+            <span className={`text-[10px] font-semibold ${panel === 'month' ? 'text-indigo-100' : isDark ? 'text-amber-300' : 'text-rose-600'}`}>
               {formatLunarShort(todayLunar)} ÂL
             </span>
-          </div>
+          </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className={`h-4 w-px ${isDark ? 'bg-white/15' : 'bg-slate-300'}`} />
+
+          {/* 4. Chấm công */}
+          <button
+            type="button"
+            onClick={() => togglePanel('attendance')}
+            className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${
+              panel === 'attendance'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'hover:bg-white/15'
+            }`}
+          >
             <span
-              title={todayRecord ? 'Đã chấm công hôm nay' : 'Chưa chấm công hôm nay'}
-              className={`w-2.5 h-2.5 rounded-full ${
-                todayRecord ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+              className={`w-2 h-2 rounded-full ${
+                todayRecord ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
+            Chấm công
+          </button>
+
+          {/* 5. Báo cáo */}
+          <button
+            type="button"
+            onClick={() => togglePanel('reports')}
+            className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${
+              panel === 'reports'
+                ? 'bg-rose-500 text-white'
+                : hasUrgentReports
+                ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/35'
+                : 'hover:bg-white/15'
+            }`}
+          >
+            <span>Báo cáo</span>
             {hasUrgentReports && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
-                <BellRing className="w-2.5 h-2.5" />
+              <span className="px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-tight">
                 {upcomingWithin7Days.length}
               </span>
             )}
-          </div>
-        </button>
+          </button>
+
+          {/* 6. Appearance / Dock switch */}
+          <button
+            type="button"
+            title="Tùy chỉnh trong suốt & vị trí"
+            onClick={() => togglePanel('appearance')}
+            className={`p-1 rounded-lg hover:bg-white/15 ${
+              panel === 'appearance' ? 'text-indigo-400 bg-white/10' : textSecondary
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     );
   }
@@ -636,22 +1119,11 @@ export function MiniWidget({
                 </button>
                 <button
                   type="button"
-                  title={isBottomLeft ? 'Thu gọn về thanh Taskbar' : 'Thu nhỏ xuống khay hệ thống'}
-                  onClick={() => {
-                    if (isBottomLeft) {
-                      setPanel(null);
-                      setPillExpanded(false);
-                    } else {
-                      onHide();
-                    }
-                  }}
+                  title="Thu nhỏ xuống khay hệ thống"
+                  onClick={onHide}
                   className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
                 >
-                  {isBottomLeft ? (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  ) : (
-                    <X className="w-3.5 h-3.5" />
-                  )}
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -1058,10 +1530,8 @@ export function MiniWidget({
               <button
                 type="button"
                 onClick={() => {
-                  const nextMode: WidgetDockMode = isBottomLeft ? 'top_bar' : 'bottom_left';
-                  onUpdateAppearance?.({ widgetDockMode: nextMode });
+                  onUpdateAppearance?.({ widgetDockMode: 'bottom_right' });
                   setPanel(null);
-                  setPillExpanded(false);
                 }}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border ${
                   isDark
@@ -1069,7 +1539,7 @@ export function MiniWidget({
                     : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
                 }`}
               >
-                {isBottomLeft ? 'Đổi lên Trên cùng' : 'Ghim góc dưới trái Taskbar'}
+                Ghim bên phải Taskbar (Smooth)
               </button>
             </div>
           </div>

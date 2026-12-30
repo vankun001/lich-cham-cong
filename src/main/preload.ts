@@ -12,8 +12,8 @@ const api: ElectronAPI = {
   setWidgetAlwaysOnTop: (alwaysOnTop: boolean) =>
     ipcRenderer.invoke('widget:setAlwaysOnTop', alwaysOnTop),
   resetWidgetPosition: () => ipcRenderer.invoke('widget:resetPosition'),
-  resizeWidget: (width: number, height: number, anchorBottom?: boolean) =>
-    ipcRenderer.invoke('widget:resize', width, height, anchorBottom),
+  resizeWidget: (width: number, height: number, dockMode?: string) =>
+    ipcRenderer.invoke('widget:resize', width, height, dockMode),
   getWeather: (cityId?: string, customLocation?: AppData['settings']['weatherCustomLocation'], forceRefresh?: boolean) =>
     ipcRenderer.invoke('weather:get', cityId, customLocation, forceRefresh),
   searchLocations: (query: string) => ipcRenderer.invoke('weather:search', query),

@@ -220,7 +220,8 @@ export function SettingsView({
             }}
             className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
           >
-            <option value="bottom_left">Góc dưới bên trái Taskbar (Viên kính gọn giống Smooth)</option>
+            <option value="bottom_right">Bên phải Taskbar (Thanh kính gọn giống Smooth — Mặc định)</option>
+            <option value="bottom_left">Bên trái Taskbar (Thanh kính gọn)</option>
             <option value="top_bar">Thanh ngang phía trên màn hình</option>
           </select>
         </div>

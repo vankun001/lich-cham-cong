@@ -17,7 +17,7 @@ use tauri_plugin_notification::NotificationExt;
 
 const DEFAULT_TOP_BAR_WIDTH: f64 = 960.0;
 const DEFAULT_TOP_BAR_HEIGHT: f64 = 112.0;
-const DEFAULT_PILL_WIDTH: f64 = 360.0;
+const DEFAULT_PILL_WIDTH: f64 = 520.0;
 const DEFAULT_PILL_HEIGHT: f64 = 46.0;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -224,15 +224,22 @@ fn compute_dock_position(app: &AppHandle, dock_mode: &str, width: f64, height: f
             let x = ((screen_w - width) / 2.0).max(12.0);
             return (x, 8.0);
         }
-        // bottom_left: sits neatly in the bottom-left area of the Windows 11 taskbar
-        let x = 10.0;
+        if dock_mode == "bottom_left" {
+            let x = 10.0;
+            let y = (screen_h - height - 2.0).max(8.0);
+            return (x, y);
+        }
+        // bottom_right (default): sits neatly on the right side of the Windows 11 taskbar
+        let x = (screen_w - width - 12.0).max(10.0);
         let y = (screen_h - height - 2.0).max(8.0);
         return (x, y);
     }
     if dock_mode == "top_bar" {
         (160.0, 8.0)
-    } else {
+    } else if dock_mode == "bottom_left" {
         (10.0, 960.0)
+    } else {
+        (1200.0, 960.0)
     }
 }
 
@@ -246,8 +253,9 @@ fn create_or_show_widget(app: &AppHandle) {
     let data = load_data_internal(app);
     let dock_mode = data["settings"]["widgetDockMode"]
         .as_str()
-        .unwrap_or("bottom_left");
-    let always_on_top = if dock_mode == "bottom_left" {
+        .unwrap_or("bottom_right");
+    let is_pill_dock = dock_mode != "top_bar";
+    let always_on_top = if is_pill_dock {
         true
     } else {
         data["settings"]["widgetAlwaysOnTop"]
@@ -255,7 +263,7 @@ fn create_or_show_widget(app: &AppHandle) {
             .unwrap_or(false)
     };
 
-    let (init_w, init_h, min_w, min_h) = if dock_mode == "top_bar" {
+    let (init_w, init_h, min_w, min_h) = if !is_pill_dock {
         (
             data["settings"]["widgetSize"]["width"]
                 .as_f64()
@@ -266,18 +274,18 @@ fn create_or_show_widget(app: &AppHandle) {
             92.0,
         )
     } else {
-        (DEFAULT_PILL_WIDTH, DEFAULT_PILL_HEIGHT, 280.0, 44.0)
+        (DEFAULT_PILL_WIDTH, DEFAULT_PILL_HEIGHT, 340.0, 44.0)
     };
 
     let (default_x, default_y) = compute_dock_position(app, dock_mode, init_w, init_h);
-    let pos_x = if dock_mode == "top_bar" {
+    let pos_x = if !is_pill_dock {
         data["settings"]["widgetPosition"]["x"]
             .as_f64()
             .unwrap_or(default_x)
     } else {
         default_x
     };
-    let pos_y = if dock_mode == "top_bar" {
+    let pos_y = if !is_pill_dock {
         data["settings"]["widgetPosition"]["y"]
             .as_f64()
             .unwrap_or(default_y)
@@ -297,7 +305,7 @@ fn create_or_show_widget(app: &AppHandle) {
     .decorations(false)
     .transparent(true)
     .shadow(false)
-    .skip_taskbar(dock_mode == "bottom_left")
+    .skip_taskbar(is_pill_dock)
     .resizable(true)
     .always_on_top(always_on_top);
 
@@ -702,45 +710,46 @@ fn reset_widget_position(app: AppHandle) {
         let data = load_data_internal(&app);
         let dock_mode = data["settings"]["widgetDockMode"]
             .as_str()
-            .unwrap_or("bottom_left");
-        let (w, h) = if dock_mode == "top_bar" {
+            .unwrap_or("bottom_right");
+        let is_pill = dock_mode != "top_bar";
+        let (w, h) = if !is_pill {
             (DEFAULT_TOP_BAR_WIDTH, DEFAULT_TOP_BAR_HEIGHT)
         } else {
             (DEFAULT_PILL_WIDTH, DEFAULT_PILL_HEIGHT)
         };
         let (x, y) = compute_dock_position(&app, dock_mode, w, h);
         let _ = win.set_min_size(Some(LogicalSize::new(
-            if dock_mode == "top_bar" { 700.0 } else { 280.0 },
-            if dock_mode == "top_bar" { 92.0 } else { 44.0 },
+            if !is_pill { 700.0 } else { 340.0 },
+            if !is_pill { 92.0 } else { 44.0 },
         )));
-        let _ = win.set_skip_taskbar(dock_mode == "bottom_left");
-        let _ = win.set_always_on_top(dock_mode == "bottom_left");
+        let _ = win.set_skip_taskbar(is_pill);
+        let _ = win.set_always_on_top(is_pill);
         let _ = win.set_size(LogicalSize::new(w, h));
         let _ = win.set_position(LogicalPosition::new(x, y));
     }
 }
 
 #[tauri::command]
-fn resize_widget(app: AppHandle, width: f64, height: f64, anchor_bottom: Option<bool>) {
+fn resize_widget(app: AppHandle, width: f64, height: f64, dock_mode: Option<String>) {
     if let Some(win) = app.get_webview_window("widget") {
         let scale = win.scale_factor().unwrap_or(1.0);
         let cur_w = win
             .inner_size()
             .map(|s| s.width as f64 / scale)
             .unwrap_or(DEFAULT_PILL_WIDTH);
-        let is_bottom = anchor_bottom.unwrap_or(false);
+        let mode = dock_mode.as_deref().unwrap_or("bottom_right");
+        let is_pill = mode != "top_bar";
 
-        let min_w = if is_bottom { 280.0 } else { 700.0 };
-        let min_h = if is_bottom { 44.0 } else { 92.0 };
+        let min_w = if is_pill { 340.0 } else { 700.0 };
+        let min_h = if is_pill { 44.0 } else { 92.0 };
         let _ = win.set_min_size(Some(LogicalSize::new(min_w, min_h)));
-        let _ = win.set_skip_taskbar(is_bottom);
+        let _ = win.set_skip_taskbar(is_pill);
 
         let target_w = if width > 0.0 { width } else { cur_w }.clamp(min_w, 1600.0);
         let target_h = height.clamp(min_h, 740.0);
 
-        if is_bottom {
-            // Keep anchored to the bottom-left of the Windows 11 taskbar, growing UPWARD smoothly
-            let (x, y) = compute_dock_position(&app, "bottom_left", target_w, target_h);
+        if is_pill {
+            let (x, y) = compute_dock_position(&app, mode, target_w, target_h);
             let _ = win.set_always_on_top(true);
             let _ = win.set_size(LogicalSize::new(target_w, target_h));
             let _ = win.set_position(LogicalPosition::new(x, y));

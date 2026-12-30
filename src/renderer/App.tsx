@@ -85,8 +85,8 @@ export function App() {
   }, [widgetMode, loading, refreshWeather]);
 
   const handleResizeWidget = useCallback(
-    (width: number, height: number, anchorBottom = false) => {
-      window.electronAPI?.resizeWidget(width, height, anchorBottom);
+    (width: number, height: number, dockMode?: typeof data.settings.widgetDockMode) => {
+      window.electronAPI?.resizeWidget(width, height, dockMode);
     },
     []
   );

@@ -183,7 +183,9 @@ export function validateImportedData(raw: unknown): AppData {
         ? rawSettings.widgetTheme
         : DEFAULT_APP_SETTINGS.widgetTheme,
     widgetDockMode:
-      rawSettings.widgetDockMode === 'top_bar' || rawSettings.widgetDockMode === 'bottom_left'
+      rawSettings.widgetDockMode === 'top_bar' ||
+      rawSettings.widgetDockMode === 'bottom_left' ||
+      rawSettings.widgetDockMode === 'bottom_right'
         ? rawSettings.widgetDockMode
         : DEFAULT_APP_SETTINGS.widgetDockMode,
     weatherCity:

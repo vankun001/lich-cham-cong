@@ -1,6 +1,6 @@
 [package]
 name = "lich-cham-cong"
-version = "2.0.1"
+version = "2.0.2"
 description = "Ứng dụng chấm công hàng ngày, quản lý báo cáo nhắc việc và lịch âm dương Việt Nam"
 authors = ["Personal"]
 edition = "2021"

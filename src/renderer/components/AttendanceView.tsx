@@ -176,7 +176,7 @@ export function AttendanceView({
                 <th className="py-2.5 px-3 text-center w-24">Thứ</th>
                 <th className="py-2.5 px-3 text-center w-24">Ngày âm</th>
                 <th className="py-2.5 px-3 text-left w-56">Trạng thái chấm công</th>
-                <th className="py-2.5 px-3 text-left">Ghi chú</th>
+                <th className="py-2.5 px-3 text-left">Nội dung thực hiện / Ghi chú</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

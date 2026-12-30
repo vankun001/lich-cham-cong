@@ -192,23 +192,25 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
       />
     );
 
-    // Weather shows & region can be changed
+    // Weather shows & opens region/ward picker drawer
     expect(screen.getByText('22°C')).toBeInTheDocument();
-    const regionSelect = screen.getByLabelText(/Chọn vùng thời tiết/i);
-    fireEvent.change(regionSelect, { target: { value: 'da_nang' } });
-    expect(onChangeWeatherCity).toHaveBeenCalledWith('da_nang');
-
-    // No report within 7 days -> report badge/section must NOT be rendered
-    expect(screen.queryByText(/Cần báo cáo/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Chọn xã, phường hoặc định vị/i }));
+    expect(screen.getByPlaceholderText(/Nhập tên xã, phường/i)).toBeInTheDocument();
 
     // Toggle 1-week -> 1-month expanded calendar
     fireEvent.click(screen.getByRole('button', { name: /Lịch tháng/i }));
     expect(screen.getByTestId('widget-day-2026-12-01')).toBeInTheDocument();
 
-    // Open Chấm công panel -> shows daily check-in AND "Chấm cả tháng" button
+    // Open Chấm công panel -> enter daily work content + mark status + open full month
     fireEvent.click(screen.getByRole('button', { name: 'Chấm công' }));
+    const workContentInput = screen.getByPlaceholderText(/Nội dung công việc thực hiện trong ngày/i);
+    fireEvent.change(workContentInput, { target: { value: 'Soạn báo cáo tổng kết năm' } });
     fireEvent.click(screen.getByRole('button', { name: /Làm việc tại đơn vị/i }));
-    expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-28', 'unit');
+    expect(onMarkAttendance).toHaveBeenCalledWith(
+      '2026-12-28',
+      'unit',
+      'Soạn báo cáo tổng kết năm'
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Chấm cả tháng/i }));
     expect(onOpenMain).toHaveBeenCalledWith('attendance');

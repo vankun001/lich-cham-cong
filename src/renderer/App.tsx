@@ -62,13 +62,19 @@ export function App() {
   }, []);
 
   const refreshWeather = useCallback(
-    async (force = false, overrideCity?: string) => {
+    async (
+      force = false,
+      overrideCity?: string,
+      overrideCustom?: typeof data.settings.weatherCustomLocation
+    ) => {
       if (!window.electronAPI?.getWeather) return;
       const city = overrideCity ?? data.settings.weatherCity ?? 'ha_noi';
-      const info = await window.electronAPI.getWeather(city, force);
+      const customLoc =
+        overrideCustom !== undefined ? overrideCustom : data.settings.weatherCustomLocation;
+      const info = await window.electronAPI.getWeather(city, customLoc, force);
       if (info) setWeather(info);
     },
-    [data.settings.weatherCity]
+    [data.settings.weatherCity, data.settings.weatherCustomLocation]
   );
 
   useEffect(() => {
@@ -98,10 +104,11 @@ export function App() {
         reports={data.reports}
         weather={weather}
         weatherCity={data.settings.weatherCity}
+        weatherCustomLocation={data.settings.weatherCustomLocation}
         widgetOpacity={data.settings.widgetOpacity}
         widgetTheme={data.settings.widgetTheme}
         alwaysOnTop={data.settings.widgetAlwaysOnTop}
-        onMarkAttendance={(dateKey, status) => markAttendance(dateKey, status)}
+        onMarkAttendance={(dateKey, status, note) => markAttendance(dateKey, status, note)}
         onOpenMain={(tab) => window.electronAPI?.openMainWindow(tab)}
         onTogglePin={() =>
           window.electronAPI?.setWidgetAlwaysOnTop(!data.settings.widgetAlwaysOnTop)
@@ -109,8 +116,16 @@ export function App() {
         onHide={() => window.electronAPI?.toggleWidget(false)}
         onRefreshWeather={() => refreshWeather(true)}
         onChangeWeatherCity={(cityId) => {
-          updateSettings({ weatherCity: cityId });
-          refreshWeather(true, cityId);
+          updateSettings({ weatherCity: cityId, weatherCustomLocation: null });
+          refreshWeather(true, cityId, null);
+        }}
+        onSelectCustomLocation={(loc) => {
+          updateSettings({ weatherCity: 'custom', weatherCustomLocation: loc });
+          refreshWeather(true, 'custom', loc);
+        }}
+        onSearchLocations={async (q) => {
+          if (!window.electronAPI?.searchLocations) return [];
+          return window.electronAPI.searchLocations(q);
         }}
         onUpdateAppearance={(patch) => updateSettings(patch)}
         onResize={handleResizeWidget}

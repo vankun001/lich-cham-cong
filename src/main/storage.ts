@@ -186,6 +186,18 @@ export function validateImportedData(raw: unknown): AppData {
       typeof rawSettings.weatherCity === 'string' && rawSettings.weatherCity.trim()
         ? rawSettings.weatherCity.trim()
         : DEFAULT_APP_SETTINGS.weatherCity,
+    weatherCustomLocation:
+      rawSettings.weatherCustomLocation &&
+      typeof rawSettings.weatherCustomLocation === 'object' &&
+      typeof (rawSettings.weatherCustomLocation as Record<string, unknown>).name === 'string' &&
+      typeof (rawSettings.weatherCustomLocation as Record<string, unknown>).latitude === 'number' &&
+      typeof (rawSettings.weatherCustomLocation as Record<string, unknown>).longitude === 'number'
+        ? {
+            name: (rawSettings.weatherCustomLocation as { name: string }).name.trim(),
+            latitude: (rawSettings.weatherCustomLocation as { latitude: number }).latitude,
+            longitude: (rawSettings.weatherCustomLocation as { longitude: number }).longitude,
+          }
+        : null,
     reminderTime: isValidReminderTime(rawSettings.reminderTime)
       ? rawSettings.reminderTime
       : DEFAULT_APP_SETTINGS.reminderTime,

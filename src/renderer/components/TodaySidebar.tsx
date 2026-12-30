@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BellRing, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import type { AttendanceRecord, AttendanceStatus, ReportItem } from '../../shared/types';
 import {
@@ -35,6 +35,11 @@ export function TodaySidebar({
   const holiday = getVietnameseHoliday(targetSolar, targetLunar);
   const targetRecord = attendance[targetKey] ?? null;
   const targetMeta = targetRecord ? getAttendanceStatusMeta(targetRecord.status) : null;
+  const [noteDraft, setNoteDraft] = useState(targetRecord?.note ?? '');
+
+  useEffect(() => {
+    setNoteDraft(attendance[targetKey]?.note ?? '');
+  }, [targetKey, attendance]);
 
   const dayTabs: Array<{ offset: -1 | 0 | 1; label: string }> = [
     { offset: -1, label: 'Hôm qua' },
@@ -120,7 +125,7 @@ export function TodaySidebar({
                 <button
                   key={item.value}
                   type="button"
-                  onClick={() => onMarkAttendance(targetKey, item.value, targetRecord?.note ?? '')}
+                  onClick={() => onMarkAttendance(targetKey, item.value, noteDraft)}
                   className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-indigo-900 font-bold'
@@ -131,6 +136,22 @@ export function TodaySidebar({
                 </button>
               );
             })}
+          </div>
+
+          {/* Daily work content input */}
+          <div className="mt-2.5 flex gap-1.5">
+            <input
+              type="text"
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onBlur={() => {
+                if (targetRecord && noteDraft !== targetRecord.note) {
+                  onMarkAttendance(targetKey, targetRecord.status, noteDraft);
+                }
+              }}
+              placeholder="Nội dung thực hiện trong ngày..."
+              className="flex-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white placeholder:text-indigo-200/70 focus:outline-none focus:bg-white/15"
+            />
           </div>
         </div>
       </div>

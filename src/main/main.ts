@@ -7,7 +7,7 @@ import { loadAppData, saveAppDataAtomic, validateImportedData } from './storage'
 import { buildAttendancePrintHtml, buildAttendanceWorkbookBuffer } from './exporter';
 import { runAttendanceReminderCycle, runReminderCycle } from './scheduler';
 import { createAppTray } from './tray';
-import { fetchCurrentWeather } from './weather';
+import { fetchCurrentWeather, searchVietnamLocations } from './weather';
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || '';
 const IS_DEV = Boolean(DEV_SERVER_URL);
@@ -406,9 +406,23 @@ function registerIpcHandlers(): void {
     widgetWindow.setSize(clampedW, clampedH, true);
   });
 
-  ipcMain.handle('weather:get', async (_event, cityId?: string, forceRefresh?: boolean) => {
-    const targetCity = cityId ?? currentData.settings.weatherCity ?? 'ha_noi';
-    return fetchCurrentWeather(targetCity, Boolean(forceRefresh));
+  ipcMain.handle(
+    'weather:get',
+    async (
+      _event,
+      cityId?: string,
+      customLocation?: AppData['settings']['weatherCustomLocation'],
+      forceRefresh?: boolean
+    ) => {
+      const targetCity = cityId ?? currentData.settings.weatherCity ?? 'ha_noi';
+      const targetCustom =
+        customLocation !== undefined ? customLocation : currentData.settings.weatherCustomLocation;
+      return fetchCurrentWeather(targetCity, targetCustom, Boolean(forceRefresh));
+    }
+  );
+
+  ipcMain.handle('weather:search', async (_event, query: string) => {
+    return searchVietnamLocations(query);
   });
 
   ipcMain.handle('app:openMain', (_event, tab?: NavTab) => {

@@ -14,9 +14,12 @@ import {
   CloudRain,
   CloudSun,
   ExternalLink,
+  LocateFixed,
+  MapPin,
   Moon,
   Pin,
   RefreshCw,
+  Search,
   SlidersHorizontal,
   Sun,
   X,
@@ -26,8 +29,10 @@ import type {
   AttendanceStatus,
   NavTab,
   ReportItem,
+  WeatherCustomLocation,
   WeatherIconKind,
   WeatherInfo,
+  WeatherLocationCandidate,
   WidgetTheme,
 } from '../../shared/types';
 import {
@@ -55,20 +60,23 @@ interface MiniWidgetProps {
   reports: ReportItem[];
   weather?: WeatherInfo | null;
   weatherCity?: string;
+  weatherCustomLocation?: WeatherCustomLocation | null;
   widgetOpacity?: number;
   widgetTheme?: WidgetTheme;
   alwaysOnTop: boolean;
-  onMarkAttendance: (dateKey: string, status: AttendanceStatus) => void;
+  onMarkAttendance: (dateKey: string, status: AttendanceStatus, note?: string) => void;
   onOpenMain: (tab?: NavTab) => void;
   onTogglePin: () => void;
   onHide: () => void;
   onRefreshWeather?: () => void;
   onChangeWeatherCity?: (cityId: string) => void;
+  onSelectCustomLocation?: (loc: WeatherCustomLocation) => void;
+  onSearchLocations?: (query: string) => Promise<WeatherLocationCandidate[]>;
   onUpdateAppearance?: (patch: { widgetOpacity?: number; widgetTheme?: WidgetTheme }) => void;
   onResize?: (width: number, height: number) => void;
 }
 
-type ExpandedPanel = null | 'month' | 'attendance' | 'reports' | 'appearance';
+type ExpandedPanel = null | 'month' | 'attendance' | 'reports' | 'appearance' | 'location';
 
 const WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
@@ -169,6 +177,7 @@ export function MiniWidget({
   reports,
   weather = null,
   weatherCity = 'ha_noi',
+  weatherCustomLocation = null,
   widgetOpacity = 0.78,
   widgetTheme = 'dark',
   alwaysOnTop,
@@ -178,11 +187,20 @@ export function MiniWidget({
   onHide,
   onRefreshWeather,
   onChangeWeatherCity,
+  onSelectCustomLocation,
+  onSearchLocations,
   onUpdateAppearance,
   onResize,
 }: MiniWidgetProps) {
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [panel, setPanel] = useState<ExpandedPanel>(null);
+  const [workNoteDraft, setWorkNoteDraft] = useState(attendance[todayKey]?.note ?? '');
+
+  // Location search state (xã, phường, huyện, tỉnh)
+  const [locQuery, setLocQuery] = useState('');
+  const [locResults, setLocResults] = useState<WeatherLocationCandidate[]>([]);
+  const [locSearching, setLocSearching] = useState(false);
+  const [locSearchedOnce, setLocSearchedOnce] = useState(false);
 
   const todaySolar = parseDateKey(todayKey);
   const [viewYear, setViewYear] = useState(todaySolar.year);
@@ -196,6 +214,10 @@ export function MiniWidget({
   const holiday = getVietnameseHoliday(targetSolar, targetLunar);
   const targetRecord = attendance[selectedKey] ?? null;
   const targetMeta = targetRecord ? getAttendanceStatusMeta(targetRecord.status) : null;
+
+  useEffect(() => {
+    setWorkNoteDraft(attendance[selectedKey]?.note ?? '');
+  }, [selectedKey, attendance]);
 
   const upcomingWithin7Days = useMemo(() => {
     return reports
@@ -212,16 +234,39 @@ export function MiniWidget({
     if (!onResize) return;
     if (panel === 'month') {
       onResize(0, 410);
+    } else if (panel === 'location') {
+      onResize(0, 310);
     } else if (panel === 'reports') {
       onResize(0, 290);
     } else if (panel === 'attendance') {
-      onResize(0, 250);
+      onResize(0, 295);
     } else if (panel === 'appearance') {
       onResize(0, 220);
     } else {
       onResize(0, 112);
     }
   }, [panel, onResize]);
+
+  const handleSearchLocation = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const q = locQuery.trim();
+    if (q.length < 2 || !onSearchLocations) return;
+    setLocSearching(true);
+    setLocSearchedOnce(true);
+    try {
+      const results = await onSearchLocations(q);
+      setLocResults(results);
+    } finally {
+      setLocSearching(false);
+    }
+  };
+
+  const currentLocationLabel =
+    weather?.city ||
+    (weatherCity === 'custom' && weatherCustomLocation?.name) ||
+    (weatherCity === 'auto'
+      ? 'Định vị tự động'
+      : VIETNAM_WEATHER_CITIES.find((c) => c.id === weatherCity)?.city ?? 'Hà Nội');
 
   const weekCells = useMemo(() => buildWeekCells(selectedKey), [selectedKey]);
   const monthCells = useMemo(() => buildMonthCells(viewYear, viewMonth), [viewYear, viewMonth]);
@@ -317,23 +362,24 @@ export function MiniWidget({
                 : 'Đang tải thời tiết...'}
             </div>
 
-            <select
-              aria-label="Chọn vùng thời tiết"
-              value={weatherCity}
-              onChange={(e) => onChangeWeatherCity?.(e.target.value)}
-              className={`mt-1 w-full text-[10px] font-semibold rounded-md px-1.5 py-0.5 border outline-none cursor-pointer ${
-                isDark
-                  ? 'bg-slate-800/80 border-white/15 text-slate-100'
-                  : 'bg-white/90 border-slate-300 text-slate-800'
+            <button
+              type="button"
+              aria-label="Chọn xã, phường hoặc định vị"
+              onClick={() => togglePanel('location')}
+              className={`mt-1 w-full flex items-center justify-between gap-1 text-[10px] font-semibold rounded-md px-2 py-0.5 border transition-colors ${
+                panel === 'location'
+                  ? 'bg-indigo-500 border-indigo-400 text-white'
+                  : isDark
+                  ? 'bg-slate-800/80 border-white/15 text-slate-100 hover:bg-slate-700/80'
+                  : 'bg-white/90 border-slate-300 text-slate-800 hover:bg-white'
               }`}
             >
-              <option value="auto">Tự động (IP)</option>
-              {VIETNAM_WEATHER_CITIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.city}
-                </option>
-              ))}
-            </select>
+              <span className="inline-flex items-center gap-1 truncate">
+                <MapPin className="w-2.5 h-2.5 shrink-0 text-rose-400" />
+                <span className="truncate">{currentLocationLabel}</span>
+              </span>
+              <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
+            </button>
           </div>
 
           {/* 2. 1-Week Lunar-Solar Calendar Strip */}
@@ -557,7 +603,7 @@ export function MiniWidget({
                   <button
                     key={st.value}
                     type="button"
-                    onClick={() => onMarkAttendance(selectedKey, st.value)}
+                    onClick={() => onMarkAttendance(selectedKey, st.value, workNoteDraft)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                       active
                         ? `${st.badgeClass} ring-2 ring-indigo-400`
@@ -571,6 +617,149 @@ export function MiniWidget({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Daily work content input */}
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={workNoteDraft}
+                onChange={(e) => setWorkNoteDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    onMarkAttendance(selectedKey, targetRecord?.status ?? 'unit', workNoteDraft);
+                  }
+                }}
+                onBlur={() => {
+                  if (targetRecord && workNoteDraft !== targetRecord.note) {
+                    onMarkAttendance(selectedKey, targetRecord.status, workNoteDraft);
+                  }
+                }}
+                placeholder="Nội dung công việc thực hiện trong ngày (ví dụ: Soạn báo cáo, họp giao ban...)"
+                className={`flex-1 text-xs px-3 py-1.5 rounded-lg border outline-none ${
+                  isDark
+                    ? 'bg-slate-900/75 border-white/20 text-white placeholder:text-slate-400 focus:border-indigo-400'
+                    : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onMarkAttendance(selectedKey, targetRecord?.status ?? 'unit', workNoteDraft)
+                }
+                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shrink-0"
+              >
+                Lưu nội dung
+              </button>
+            </div>
+          </div>
+        )}
+
+        {panel === 'location' && (
+          <div
+            style={{ backgroundColor: subGlassBg }}
+            className={`no-drag flex-1 px-4 py-3 border-t ${dividerGlass} flex flex-col gap-2.5 overflow-y-auto`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleSearchLocation} className="flex-1 flex items-center gap-1.5 min-w-[240px]">
+                <div className="relative flex-1">
+                  <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${textMuted}`} />
+                  <input
+                    type="text"
+                    value={locQuery}
+                    onChange={(e) => setLocQuery(e.target.value)}
+                    placeholder="Nhập tên xã, phường, huyện, tỉnh (VD: Phường Xuân Hương, Xã Đông Anh...)"
+                    className={`w-full pl-8 pr-3 py-1.5 rounded-lg text-xs border outline-none ${
+                      isDark
+                        ? 'bg-slate-900/80 border-white/20 text-white placeholder:text-slate-400 focus:border-indigo-400'
+                        : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
+                    }`}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={locSearching}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold disabled:opacity-60 shrink-0"
+                >
+                  {locSearching ? 'Đang tìm...' : 'Tìm'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeWeatherCity?.('auto');
+                  setPanel(null);
+                }}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 ${
+                  weatherCity === 'auto'
+                    ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                    : isDark
+                    ? 'bg-white/10 border-white/15 text-slate-100 hover:bg-white/20'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <LocateFixed className="w-3.5 h-3.5" />
+                Định vị tự động
+              </button>
+            </div>
+
+            {locResults.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {locResults.map((cand) => (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectCustomLocation?.({
+                        name: cand.displayName,
+                        latitude: cand.latitude,
+                        longitude: cand.longitude,
+                      });
+                      setPanel(null);
+                    }}
+                    className={`text-left px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
+                      isDark
+                        ? 'bg-slate-800/80 border-white/15 hover:bg-indigo-500/30 text-slate-100'
+                        : 'bg-white border-slate-200 hover:bg-indigo-50 text-slate-800'
+                    }`}
+                  >
+                    <div className="font-bold truncate">{cand.name}</div>
+                    <div className={`text-[10px] truncate ${textMuted}`}>{cand.displayName}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {locSearchedOnce && !locSearching && locResults.length === 0 && (
+              <div className={`text-[11px] ${textMuted}`}>
+                Không tìm thấy địa danh phù hợp. Hãy thử gõ rõ hơn kèm tên huyện/tỉnh (ví dụ: &quot;Xã Tân Lập, Đan Phượng&quot;).
+              </div>
+            )}
+
+            <div>
+              <div className={`text-[10px] font-bold uppercase mb-1 ${textMuted}`}>Chọn nhanh thành phố:</div>
+              <div className="flex flex-wrap gap-1">
+                {VIETNAM_WEATHER_CITIES.slice(0, 12).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      onChangeWeatherCity?.(c.id);
+                      setPanel(null);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors ${
+                      weatherCity === c.id
+                        ? 'bg-indigo-500 border-indigo-400 text-white'
+                        : isDark
+                        ? 'bg-white/10 border-white/10 text-slate-200 hover:bg-white/20'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {c.city}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}

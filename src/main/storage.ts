@@ -182,6 +182,10 @@ export function validateImportedData(raw: unknown): AppData {
       rawSettings.widgetTheme === 'light' || rawSettings.widgetTheme === 'dark'
         ? rawSettings.widgetTheme
         : DEFAULT_APP_SETTINGS.widgetTheme,
+    widgetDockMode:
+      rawSettings.widgetDockMode === 'top_bar' || rawSettings.widgetDockMode === 'bottom_left'
+        ? rawSettings.widgetDockMode
+        : DEFAULT_APP_SETTINGS.widgetDockMode,
     weatherCity:
       typeof rawSettings.weatherCity === 'string' && rawSettings.weatherCity.trim()
         ? rawSettings.weatherCity.trim()

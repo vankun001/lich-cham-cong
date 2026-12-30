@@ -33,6 +33,7 @@ import type {
   WeatherIconKind,
   WeatherInfo,
   WeatherLocationCandidate,
+  WidgetDockMode,
   WidgetTheme,
 } from '../../shared/types';
 import {
@@ -63,6 +64,7 @@ interface MiniWidgetProps {
   weatherCustomLocation?: WeatherCustomLocation | null;
   widgetOpacity?: number;
   widgetTheme?: WidgetTheme;
+  widgetDockMode?: WidgetDockMode;
   alwaysOnTop: boolean;
   onMarkAttendance: (dateKey: string, status: AttendanceStatus, note?: string) => void;
   onOpenMain: (tab?: NavTab) => void;
@@ -72,8 +74,12 @@ interface MiniWidgetProps {
   onChangeWeatherCity?: (cityId: string) => void;
   onSelectCustomLocation?: (loc: WeatherCustomLocation) => void;
   onSearchLocations?: (query: string) => Promise<WeatherLocationCandidate[]>;
-  onUpdateAppearance?: (patch: { widgetOpacity?: number; widgetTheme?: WidgetTheme }) => void;
-  onResize?: (width: number, height: number) => void;
+  onUpdateAppearance?: (patch: {
+    widgetOpacity?: number;
+    widgetTheme?: WidgetTheme;
+    widgetDockMode?: WidgetDockMode;
+  }) => void;
+  onResize?: (width: number, height: number, anchorBottom?: boolean) => void;
 }
 
 type ExpandedPanel = null | 'month' | 'attendance' | 'reports' | 'appearance' | 'location';
@@ -180,6 +186,7 @@ export function MiniWidget({
   weatherCustomLocation = null,
   widgetOpacity = 0.78,
   widgetTheme = 'dark',
+  widgetDockMode = 'top_bar',
   alwaysOnTop,
   onMarkAttendance,
   onOpenMain,
@@ -194,6 +201,7 @@ export function MiniWidget({
 }: MiniWidgetProps) {
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [panel, setPanel] = useState<ExpandedPanel>(null);
+  const [pillExpanded, setPillExpanded] = useState(false);
   const [workNoteDraft, setWorkNoteDraft] = useState(attendance[todayKey]?.note ?? '');
 
   // Location search state (xã, phường, huyện, tỉnh)
@@ -230,22 +238,43 @@ export function MiniWidget({
 
   const hasUrgentReports = upcomingWithin7Days.length > 0;
 
+  const isBottomLeft = widgetDockMode === 'bottom_left';
+
   useEffect(() => {
     if (!onResize) return;
-    if (panel === 'month') {
-      onResize(0, 410);
-    } else if (panel === 'location') {
-      onResize(0, 310);
-    } else if (panel === 'reports') {
-      onResize(0, 290);
-    } else if (panel === 'attendance') {
-      onResize(0, 295);
-    } else if (panel === 'appearance') {
-      onResize(0, 220);
-    } else {
-      onResize(0, 112);
+    if (isBottomLeft) {
+      if (!pillExpanded) {
+        onResize(360, 46, true);
+      } else if (panel === 'month') {
+        onResize(940, 450, true);
+      } else if (panel === 'location') {
+        onResize(940, 355, true);
+      } else if (panel === 'reports') {
+        onResize(940, 330, true);
+      } else if (panel === 'attendance') {
+        onResize(940, 340, true);
+      } else if (panel === 'appearance') {
+        onResize(940, 265, true);
+      } else {
+        onResize(940, 158, true);
+      }
+      return;
     }
-  }, [panel, onResize]);
+
+    if (panel === 'month') {
+      onResize(0, 410, false);
+    } else if (panel === 'location') {
+      onResize(0, 310, false);
+    } else if (panel === 'reports') {
+      onResize(0, 290, false);
+    } else if (panel === 'attendance') {
+      onResize(0, 295, false);
+    } else if (panel === 'appearance') {
+      onResize(0, 220, false);
+    } else {
+      onResize(0, 112, false);
+    }
+  }, [isBottomLeft, pillExpanded, panel, onResize]);
 
   const handleSearchLocation = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -327,8 +356,62 @@ export function MiniWidget({
     { key: tomorrowKey, label: 'Ngày mai' },
   ];
 
+  const todayRecord = attendance[todayKey] ?? null;
+  const todayLunar = solarToLunar(todaySolar.year, todaySolar.month, todaySolar.day);
+
+  // Compact Smooth-style Glass Pill docked at bottom-left of Windows 11 taskbar
+  if (isBottomLeft && !pillExpanded) {
+    return (
+      <div className="h-full w-full p-0.5 select-none bg-transparent flex items-center">
+        <button
+          type="button"
+          aria-label="Mở bảng Lịch Âm – Thời Tiết – Chấm công"
+          onClick={() => setPillExpanded(true)}
+          style={{ backgroundColor: glassBg }}
+          className={`w-full h-full px-3 rounded-xl border ${borderGlass} backdrop-blur-md shadow-lg flex items-center justify-between gap-2.5 transition-all hover:brightness-110 ${textPrimary}`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <WeatherGlyph icon={weather?.icon ?? 'cloud'} isDark={isDark} />
+            <span className="text-sm font-extrabold leading-none">
+              {weather ? `${weather.temperature}°C` : '--°'}
+            </span>
+            <span className={`text-[10px] truncate max-w-[82px] ${textSecondary}`}>
+              {currentLocationLabel.split(',')[0]}
+            </span>
+          </div>
+
+          <div className={`h-4 w-px ${isDark ? 'bg-white/20' : 'bg-slate-300'}`} />
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-xs font-bold">
+              {String(todaySolar.day).padStart(2, '0')}/{String(todaySolar.month).padStart(2, '0')}
+            </span>
+            <span className={`text-[10px] font-semibold ${isDark ? 'text-amber-300' : 'text-rose-600'}`}>
+              {formatLunarShort(todayLunar)} ÂL
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              title={todayRecord ? 'Đã chấm công hôm nay' : 'Chưa chấm công hôm nay'}
+              className={`w-2.5 h-2.5 rounded-full ${
+                todayRecord ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+              }`}
+            />
+            {hasUrgentReports && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
+                <BellRing className="w-2.5 h-2.5" />
+                {upcomingWithin7Days.length}
+              </span>
+            )}
+          </div>
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="h-full w-full p-1.5 select-none bg-transparent">
+    <div className="h-full w-full p-1.5 select-none bg-transparent flex flex-col justify-end">
       <div
         style={{ backgroundColor: glassBg }}
         className={`h-full w-full rounded-2xl border ${borderGlass} backdrop-blur-md shadow-xl flex flex-col overflow-hidden ${textPrimary}`}
@@ -553,11 +636,22 @@ export function MiniWidget({
                 </button>
                 <button
                   type="button"
-                  title="Thu nhỏ xuống khay hệ thống"
-                  onClick={onHide}
+                  title={isBottomLeft ? 'Thu gọn về thanh Taskbar' : 'Thu nhỏ xuống khay hệ thống'}
+                  onClick={() => {
+                    if (isBottomLeft) {
+                      setPanel(null);
+                      setPillExpanded(false);
+                    } else {
+                      onHide();
+                    }
+                  }}
                   className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  {isBottomLeft ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <X className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -960,6 +1054,22 @@ export function MiniWidget({
               >
                 <Sun className="w-3.5 h-3.5" />
                 Kính sáng
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextMode: WidgetDockMode = isBottomLeft ? 'top_bar' : 'bottom_left';
+                  onUpdateAppearance?.({ widgetDockMode: nextMode });
+                  setPanel(null);
+                  setPillExpanded(false);
+                }}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  isDark
+                    ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                {isBottomLeft ? 'Đổi lên Trên cùng' : 'Ghim góc dưới trái Taskbar'}
               </button>
             </div>
           </div>

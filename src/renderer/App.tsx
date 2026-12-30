@@ -84,9 +84,12 @@ export function App() {
     return () => clearInterval(timer);
   }, [widgetMode, loading, refreshWeather]);
 
-  const handleResizeWidget = useCallback((width: number, height: number) => {
-    window.electronAPI?.resizeWidget(width, height);
-  }, []);
+  const handleResizeWidget = useCallback(
+    (width: number, height: number, anchorBottom = false) => {
+      window.electronAPI?.resizeWidget(width, height, anchorBottom);
+    },
+    []
+  );
 
   if (loading) {
     return (
@@ -107,6 +110,7 @@ export function App() {
         weatherCustomLocation={data.settings.weatherCustomLocation}
         widgetOpacity={data.settings.widgetOpacity}
         widgetTheme={data.settings.widgetTheme}
+        widgetDockMode={data.settings.widgetDockMode}
         alwaysOnTop={data.settings.widgetAlwaysOnTop}
         onMarkAttendance={(dateKey, status, note) => markAttendance(dateKey, status, note)}
         onOpenMain={(tab) => window.electronAPI?.openMainWindow(tab)}

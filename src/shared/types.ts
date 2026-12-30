@@ -56,6 +56,7 @@ export interface WidgetSize {
 }
 
 export type WidgetTheme = 'dark' | 'light';
+export type WidgetDockMode = 'bottom_left' | 'top_bar';
 
 export interface WeatherCustomLocation {
   name: string;
@@ -80,6 +81,7 @@ export interface AppSettings {
   widgetSize: WidgetSize | null;
   widgetOpacity: number; // 0.35 .. 1.0
   widgetTheme: WidgetTheme;
+  widgetDockMode: WidgetDockMode;
   weatherCity: string; // 'auto' | 'custom' | city id from VIETNAM_WEATHER_CITIES
   weatherCustomLocation: WeatherCustomLocation | null;
   reminderTime: string; // HH:mm
@@ -104,6 +106,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   widgetSize: null,
   widgetOpacity: 0.78,
   widgetTheme: 'dark',
+  widgetDockMode: 'bottom_left',
   weatherCity: 'ha_noi',
   weatherCustomLocation: null,
   reminderTime: '08:30',
@@ -157,7 +160,7 @@ export interface ElectronAPI {
   toggleWidget: (visible?: boolean) => Promise<boolean>;
   setWidgetAlwaysOnTop: (alwaysOnTop: boolean) => Promise<boolean>;
   resetWidgetPosition: () => Promise<void>;
-  resizeWidget: (width: number, height: number) => Promise<void>;
+  resizeWidget: (width: number, height: number, anchorBottom?: boolean) => Promise<void>;
   getWeather: (
     cityId?: string,
     customLocation?: WeatherCustomLocation | null,

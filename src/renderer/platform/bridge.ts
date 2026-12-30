@@ -180,8 +180,8 @@ function createTauriAPI(): ElectronAPI {
     setWidgetAlwaysOnTop: async (alwaysOnTop: boolean) =>
       invoke<boolean>('set_widget_always_on_top', { alwaysOnTop }),
     resetWidgetPosition: async () => invoke<void>('reset_widget_position'),
-    resizeWidget: async (width: number, height: number) =>
-      invoke<void>('resize_widget', { width, height }),
+    resizeWidget: async (width: number, height: number, anchorBottom = false) =>
+      invoke<void>('resize_widget', { width, height, anchorBottom }),
     getWeather: async (
       cityId?: string,
       customLocation?: WeatherCustomLocation | null,

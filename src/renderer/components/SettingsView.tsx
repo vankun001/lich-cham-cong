@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bell, Clock, Download, Monitor, Plus, RotateCcw, Upload, X } from 'lucide-react';
-import type { AppData, AppSettings, WidgetTheme } from '../../shared/types';
+import type { AppData, AppSettings, WidgetDockMode, WidgetTheme } from '../../shared/types';
 import { VIETNAM_WEATHER_CITIES } from '../../shared/weatherCities';
 
 interface SettingsViewProps {
@@ -205,6 +205,24 @@ export function SettingsView({
               <option value="light">Kính mờ sáng (Light Glass)</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="set-widget-dock" className="block text-xs font-semibold text-slate-800 mb-1">
+            Vị trí hiển thị Widget
+          </label>
+          <select
+            id="set-widget-dock"
+            value={settings.widgetDockMode}
+            onChange={(e) => {
+              onUpdateSettings({ widgetDockMode: e.target.value as WidgetDockMode });
+              setTimeout(() => window.electronAPI?.resetWidgetPosition(), 150);
+            }}
+            className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+          >
+            <option value="bottom_left">Góc dưới bên trái Taskbar (Viên kính gọn giống Smooth)</option>
+            <option value="top_bar">Thanh ngang phía trên màn hình</option>
+          </select>
         </div>
 
         <div>

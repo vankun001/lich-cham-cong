@@ -252,4 +252,40 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
 
     expect(screen.getByRole('button', { name: /1 báo cáo/i })).toBeInTheDocument();
   });
+
+  it('renders compact bottom-left taskbar glass pill in bottom_left mode and expands on click', () => {
+    const onResize = vi.fn();
+    render(
+      <MiniWidget
+        todayKey="2026-12-30"
+        attendance={{}}
+        reports={[]}
+        weather={{
+          city: 'Đà Lạt',
+          temperature: 20,
+          tempMin: 13,
+          tempMax: 25,
+          label: 'Nhiều mây',
+          icon: 'cloud',
+          updatedAt: '2026-12-30T08:00:00+07:00',
+        }}
+        widgetDockMode="bottom_left"
+        alwaysOnTop={true}
+        onMarkAttendance={vi.fn()}
+        onOpenMain={vi.fn()}
+        onTogglePin={vi.fn()}
+        onHide={vi.fn()}
+        onResize={onResize}
+      />
+    );
+
+    const pillBtn = screen.getByRole('button', { name: /Mở bảng Lịch Âm – Thời Tiết – Chấm công/i });
+    expect(pillBtn).toBeInTheDocument();
+    expect(screen.getByText('20°C')).toBeInTheDocument();
+    expect(onResize).toHaveBeenCalledWith(360, 46, true);
+
+    fireEvent.click(pillBtn);
+    expect(screen.getByRole('button', { name: 'Chấm công' })).toBeInTheDocument();
+    expect(onResize).toHaveBeenCalledWith(940, 158, true);
+  });
 });

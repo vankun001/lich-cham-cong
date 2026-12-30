@@ -47,19 +47,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v2.0.0-tauri
-          releaseName: 'Lịch Chấm Công v2.0.0 (Tauri Siêu Nhẹ)'
+          tagName: v__VERSION__-tauri
+          releaseName: 'Lịch Chấm Công v__VERSION__ (Tauri Siêu Nhẹ)'
           releaseBody: |
-            Bản **Tauri v2 (WebView2)** siêu nhẹ (~5–8 MB, giảm hơn 90% dung lượng so với bản Electron ~72 MB):
+            Bản **Tauri v2 (WebView2)** siêu nhẹ (~5–6 MB, giảm hơn 92% dung lượng so với bản Electron ~72 MB):
+            - **Chế độ mặc định mới:** Viên kính mờ siêu gọn ở **góc dưới bên trái Taskbar** (giống Smooth) — bấm vào mở bung lên trên đầy đủ Thời tiết (xã/phường), Lịch Âm – Dương 1 tuần/1 tháng, Chấm công kèm nội dung thực hiện, và danh sách Báo cáo ≤ 7 ngày. (Vẫn có nút đổi qua lại với Thanh ngang trên cùng.)
             - **Lich-Cham-Cong-Tauri-Portable.exe**: Chạy ngay không cần cài đặt.
             - **File cài đặt NSIS (`*-setup.exe`)**: Cài đặt vào Windows & tạo shortcut Desktop/Start Menu.
           releaseDraft: false
           prerelease: false
 
-      - name: Upload standalone Portable .exe to Release v2.0.0-tauri
+      - name: Upload standalone Portable .exe to Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ver = (Get-Content "src-tauri\tauri.conf.json" | ConvertFrom-Json).version
           Copy-Item "src-tauri\target\release\lich-cham-cong.exe" "Lich-Cham-Cong-Tauri-Portable.exe"
-          gh release upload v2.0.0-tauri "Lich-Cham-Cong-Tauri-Portable.exe" --clobber
+          gh release upload "v$ver-tauri" "Lich-Cham-Cong-Tauri-Portable.exe" --clobber

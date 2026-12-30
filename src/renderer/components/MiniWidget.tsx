@@ -496,10 +496,12 @@ export function MiniWidget({
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                 }`}
               >
-                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {targetMeta ? targetMeta.shortLabel : 'Chấm công'}
-                </span>
+                {targetMeta ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">Chấm công</span>
               </button>
             </div>
 

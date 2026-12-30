@@ -14,7 +14,8 @@ const api: ElectronAPI = {
   resetWidgetPosition: () => ipcRenderer.invoke('widget:resetPosition'),
   resizeWidget: (width: number, height: number) =>
     ipcRenderer.invoke('widget:resize', width, height),
-  getWeather: (forceRefresh?: boolean) => ipcRenderer.invoke('weather:get', forceRefresh),
+  getWeather: (cityId?: string, forceRefresh?: boolean) =>
+    ipcRenderer.invoke('weather:get', cityId, forceRefresh),
   openMainWindow: (tab?: NavTab) => ipcRenderer.invoke('app:openMain', tab),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:setAutoLaunch', enabled),
   sendTestNotification: () => ipcRenderer.invoke('notify:test'),

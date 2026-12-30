@@ -161,6 +161,31 @@ export function validateImportedData(raw: unknown): AppData {
             y: (rawSettings.widgetPosition as { x: number; y: number }).y,
           }
         : null,
+    widgetSize:
+      rawSettings.widgetSize &&
+      typeof rawSettings.widgetSize === 'object' &&
+      typeof (rawSettings.widgetSize as Record<string, unknown>).width === 'number' &&
+      typeof (rawSettings.widgetSize as Record<string, unknown>).height === 'number'
+        ? {
+            width: Math.max(680, Math.round((rawSettings.widgetSize as { width: number }).width)),
+            height: Math.max(92, Math.round((rawSettings.widgetSize as { height: number }).height)),
+          }
+        : null,
+    widgetOpacity:
+      typeof rawSettings.widgetOpacity === 'number' &&
+      Number.isFinite(rawSettings.widgetOpacity) &&
+      rawSettings.widgetOpacity >= 0.35 &&
+      rawSettings.widgetOpacity <= 1
+        ? rawSettings.widgetOpacity
+        : DEFAULT_APP_SETTINGS.widgetOpacity,
+    widgetTheme:
+      rawSettings.widgetTheme === 'light' || rawSettings.widgetTheme === 'dark'
+        ? rawSettings.widgetTheme
+        : DEFAULT_APP_SETTINGS.widgetTheme,
+    weatherCity:
+      typeof rawSettings.weatherCity === 'string' && rawSettings.weatherCity.trim()
+        ? rawSettings.weatherCity.trim()
+        : DEFAULT_APP_SETTINGS.weatherCity,
     reminderTime: isValidReminderTime(rawSettings.reminderTime)
       ? rawSettings.reminderTime
       : DEFAULT_APP_SETTINGS.reminderTime,

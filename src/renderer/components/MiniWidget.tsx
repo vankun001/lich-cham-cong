@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BellRing,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -13,9 +14,10 @@ import {
   CloudRain,
   CloudSun,
   ExternalLink,
-  FileText,
+  Moon,
   Pin,
   RefreshCw,
+  SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
@@ -26,6 +28,7 @@ import type {
   ReportItem,
   WeatherIconKind,
   WeatherInfo,
+  WidgetTheme,
 } from '../../shared/types';
 import {
   formatLunarFull,
@@ -44,37 +47,45 @@ import {
   getDaysInSolarMonth,
 } from '../../shared/attendance';
 import { formatCountdownLabel, getDaysRemaining } from '../../shared/reports';
+import { VIETNAM_WEATHER_CITIES } from '../../shared/weatherCities';
 
 interface MiniWidgetProps {
   todayKey: string;
   attendance: Record<string, AttendanceRecord>;
   reports: ReportItem[];
   weather?: WeatherInfo | null;
+  weatherCity?: string;
+  widgetOpacity?: number;
+  widgetTheme?: WidgetTheme;
   alwaysOnTop: boolean;
   onMarkAttendance: (dateKey: string, status: AttendanceStatus) => void;
   onOpenMain: (tab?: NavTab) => void;
   onTogglePin: () => void;
   onHide: () => void;
   onRefreshWeather?: () => void;
+  onChangeWeatherCity?: (cityId: string) => void;
+  onUpdateAppearance?: (patch: { widgetOpacity?: number; widgetTheme?: WidgetTheme }) => void;
   onResize?: (width: number, height: number) => void;
 }
 
+type ExpandedPanel = null | 'month' | 'attendance' | 'reports' | 'appearance';
+
 const WEEKDAY_HEADERS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-function WeatherGlyph({ icon }: { icon: WeatherIconKind }) {
+function WeatherGlyph({ icon, isDark }: { icon: WeatherIconKind; isDark: boolean }) {
   switch (icon) {
     case 'sun':
-      return <Sun className="w-5 h-5 text-amber-500" />;
+      return <Sun className="w-5 h-5 text-amber-400" />;
     case 'cloud-sun':
-      return <CloudSun className="w-5 h-5 text-amber-500" />;
+      return <CloudSun className="w-5 h-5 text-amber-400" />;
     case 'fog':
-      return <CloudFog className="w-5 h-5 text-slate-400" />;
+      return <CloudFog className={`w-5 h-5 ${isDark ? 'text-slate-300' : 'text-slate-500'}`} />;
     case 'rain':
-      return <CloudRain className="w-5 h-5 text-sky-500" />;
+      return <CloudRain className="w-5 h-5 text-sky-400" />;
     case 'storm':
-      return <CloudLightning className="w-5 h-5 text-indigo-600" />;
+      return <CloudLightning className="w-5 h-5 text-violet-400" />;
     default:
-      return <Cloud className="w-5 h-5 text-slate-500" />;
+      return <Cloud className={`w-5 h-5 ${isDark ? 'text-slate-300' : 'text-slate-500'}`} />;
   }
 }
 
@@ -89,7 +100,7 @@ interface WidgetCell {
 function buildWeekCells(anchorKey: string): WidgetCell[] {
   const s = parseDateKey(anchorKey);
   const d = new Date(s.year, s.month - 1, s.day);
-  const mondayOffset = (d.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const mondayOffset = (d.getDay() + 6) % 7;
   const mondayKey = shiftDateKey(anchorKey, -mondayOffset);
 
   const cells: WidgetCell[] = [];
@@ -157,16 +168,21 @@ export function MiniWidget({
   attendance,
   reports,
   weather = null,
+  weatherCity = 'ha_noi',
+  widgetOpacity = 0.78,
+  widgetTheme = 'dark',
   alwaysOnTop,
   onMarkAttendance,
   onOpenMain,
   onTogglePin,
   onHide,
   onRefreshWeather,
+  onChangeWeatherCity,
+  onUpdateAppearance,
   onResize,
 }: MiniWidgetProps) {
   const [selectedKey, setSelectedKey] = useState(todayKey);
-  const [expandedMonth, setExpandedMonth] = useState(false);
+  const [panel, setPanel] = useState<ExpandedPanel>(null);
 
   const todaySolar = parseDateKey(todayKey);
   const [viewYear, setViewYear] = useState(todaySolar.year);
@@ -181,33 +197,34 @@ export function MiniWidget({
   const targetRecord = attendance[selectedKey] ?? null;
   const targetMeta = targetRecord ? getAttendanceStatusMeta(targetRecord.status) : null;
 
-  // Only show reports section when there is at least 1 incomplete report within 7 days (or overdue)
   const upcomingWithin7Days = useMemo(() => {
     return reports
       .filter((r) => r.status !== 'completed')
       .map((r) => ({ report: r, diff: getDaysRemaining(r.dueDateSolar, todayKey) }))
       .filter((i) => i.diff <= 7)
       .sort((a, b) => a.diff - b.diff)
-      .slice(0, 5);
+      .slice(0, 6);
   }, [reports, todayKey]);
 
   const hasUrgentReports = upcomingWithin7Days.length > 0;
 
-  // Resize Electron widget window dynamically based on 1-week vs 1-month and whether 7-day reports exist
   useEffect(() => {
     if (!onResize) return;
-    if (expandedMonth) {
-      onResize(376, hasUrgentReports ? 695 : 565);
+    if (panel === 'month') {
+      onResize(0, 410);
+    } else if (panel === 'reports') {
+      onResize(0, 290);
+    } else if (panel === 'attendance') {
+      onResize(0, 250);
+    } else if (panel === 'appearance') {
+      onResize(0, 220);
     } else {
-      onResize(356, hasUrgentReports ? 545 : 415);
+      onResize(0, 112);
     }
-  }, [expandedMonth, hasUrgentReports, onResize]);
+  }, [panel, onResize]);
 
-  const calendarCells = useMemo(() => {
-    return expandedMonth
-      ? buildMonthCells(viewYear, viewMonth)
-      : buildWeekCells(selectedKey);
-  }, [expandedMonth, viewYear, viewMonth, selectedKey]);
+  const weekCells = useMemo(() => buildWeekCells(selectedKey), [selectedKey]);
+  const monthCells = useMemo(() => buildMonthCells(viewYear, viewMonth), [viewYear, viewMonth]);
 
   const activeReportDates = useMemo(() => {
     const set = new Set<string>();
@@ -222,6 +239,10 @@ export function MiniWidget({
     const parsed = parseDateKey(key);
     setViewYear(parsed.year);
     setViewMonth(parsed.month);
+  };
+
+  const togglePanel = (target: ExpandedPanel) => {
+    setPanel((prev) => (prev === target ? null : target));
   };
 
   const goPrevMonth = () => {
@@ -242,6 +263,19 @@ export function MiniWidget({
     }
   };
 
+  const isDark = widgetTheme === 'dark';
+  const clampedOpacity = Math.min(0.98, Math.max(0.35, widgetOpacity));
+  const glassBg = isDark
+    ? `rgba(15, 23, 42, ${clampedOpacity})`
+    : `rgba(255, 255, 255, ${clampedOpacity})`;
+  const subGlassBg = isDark ? 'rgba(30, 41, 59, 0.55)' : 'rgba(241, 245, 249, 0.72)';
+
+  const textPrimary = isDark ? 'text-white' : 'text-slate-900';
+  const textSecondary = isDark ? 'text-slate-300' : 'text-slate-600';
+  const textMuted = isDark ? 'text-slate-400' : 'text-slate-500';
+  const borderGlass = isDark ? 'border-white/20' : 'border-slate-300/80';
+  const dividerGlass = isDark ? 'border-white/15' : 'border-slate-200/90';
+
   const dayTabs = [
     { key: yesterdayKey, label: 'Hôm qua' },
     { key: todayKey, label: 'Hôm nay' },
@@ -249,127 +283,313 @@ export function MiniWidget({
   ];
 
   return (
-    <div className="h-full w-full flex flex-col bg-white border border-slate-200 select-none overflow-hidden">
-      {/* Draggable Title Bar */}
-      <div className="drag-region bg-indigo-900 text-white px-3 py-2 flex items-center justify-between shrink-0">
-        <span className="text-[11px] font-bold tracking-wide">Lịch Âm – Thời Tiết</span>
-        <div className="no-drag flex items-center gap-1">
-          <button
-            type="button"
-            title={alwaysOnTop ? 'Bỏ ghim trên cùng' : 'Ghim luôn trên cùng'}
-            onClick={onTogglePin}
-            className={`p-1 rounded hover:bg-white/15 ${
-              alwaysOnTop ? 'text-amber-300' : 'text-indigo-200'
-            }`}
-          >
-            <Pin className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Mở ứng dụng đầy đủ"
-            onClick={() => onOpenMain('calendar')}
-            className="p-1 rounded text-indigo-200 hover:bg-white/15"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Thu nhỏ xuống khay hệ thống"
-            onClick={onHide}
-            className="p-1 rounded text-indigo-200 hover:bg-white/15"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Weather + Selected Date Header */}
-      <div className="px-3 py-2.5 bg-gradient-to-b from-indigo-50 to-white border-b border-slate-100 shrink-0">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-lg font-extrabold text-indigo-950 leading-none">
-                {String(targetSolar.day).padStart(2, '0')}/
-                {String(targetSolar.month).padStart(2, '0')}/{targetSolar.year}
-              </span>
-              {holiday && (
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 truncate">
-                  {holiday}
+    <div className="h-full w-full p-1.5 select-none bg-transparent">
+      <div
+        style={{ backgroundColor: glassBg }}
+        className={`h-full w-full rounded-2xl border ${borderGlass} backdrop-blur-md shadow-xl flex flex-col overflow-hidden ${textPrimary}`}
+      >
+        {/* TOP HORIZONTAL BAR (draggable) */}
+        <div className="drag-region px-3.5 py-2 flex items-center gap-3 shrink-0 min-h-[92px]">
+          {/* 1. Weather + Region Selector */}
+          <div className={`no-drag shrink-0 pr-3 border-r ${dividerGlass} min-w-[164px]`}>
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <WeatherGlyph icon={weather?.icon ?? 'cloud'} isDark={isDark} />
+                <span className="text-xl font-extrabold leading-none">
+                  {weather ? `${weather.temperature}°C` : '--°C'}
                 </span>
+              </div>
+              {onRefreshWeather && (
+                <button
+                  type="button"
+                  title="Cập nhật thời tiết"
+                  onClick={onRefreshWeather}
+                  className={`p-1 rounded-md hover:bg-white/15 ${textMuted}`}
+                >
+                  <RefreshCw className="w-3 h-3" />
+                </button>
               )}
             </div>
-            <div className="text-[11px] font-medium text-slate-700 mt-1 truncate">
-              {formatLunarFull(targetLunar)}
+
+            <div className={`text-[10px] mt-0.5 truncate ${textSecondary}`}>
+              {weather
+                ? `${weather.label} • ${weather.tempMin}°–${weather.tempMax}°`
+                : 'Đang tải thời tiết...'}
             </div>
-            <div className="text-[10px] text-slate-400">
-              Ngày {getCanChiDay(targetSolar.year, targetSolar.month, targetSolar.day)} • Tháng{' '}
-              {getCanChiMonth(targetLunar.year, targetLunar.month)}
-            </div>
+
+            <select
+              aria-label="Chọn vùng thời tiết"
+              value={weatherCity}
+              onChange={(e) => onChangeWeatherCity?.(e.target.value)}
+              className={`mt-1 w-full text-[10px] font-semibold rounded-md px-1.5 py-0.5 border outline-none cursor-pointer ${
+                isDark
+                  ? 'bg-slate-800/80 border-white/15 text-slate-100'
+                  : 'bg-white/90 border-slate-300 text-slate-800'
+              }`}
+            >
+              <option value="auto">Tự động (IP)</option>
+              {VIETNAM_WEATHER_CITIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.city}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {/* Weather Box */}
-          <div className="shrink-0 bg-white/90 border border-indigo-100 rounded-lg px-2 py-1.5 text-right min-w-[96px] shadow-xs">
-            {weather ? (
-              <>
-                <div className="flex items-center justify-end gap-1">
-                  <WeatherGlyph icon={weather.icon} />
-                  <span className="text-base font-extrabold text-slate-900 leading-none">
-                    {weather.temperature}°C
+          {/* 2. 1-Week Lunar-Solar Calendar Strip */}
+          <div className="no-drag flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-bold truncate">
+                  {String(targetSolar.day).padStart(2, '0')}/
+                  {String(targetSolar.month).padStart(2, '0')}/{targetSolar.year}
+                </span>
+                <span className={`text-[10px] truncate ${textSecondary}`}>
+                  • {formatLunarFull(targetLunar)} ({getCanChiDay(targetSolar.year, targetSolar.month, targetSolar.day)} / {getCanChiMonth(targetLunar.year, targetLunar.month)})
+                </span>
+                {holiday && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 shrink-0">
+                    {holiday}
                   </span>
-                </div>
-                <div className="text-[10px] font-semibold text-slate-700 mt-0.5 truncate">
-                  {weather.city}
-                </div>
-                <div className="text-[9px] text-slate-500 flex items-center justify-end gap-1">
-                  <span>
-                    {weather.label} • {weather.tempMin}°–{weather.tempMax}°
-                  </span>
-                  {onRefreshWeather && (
-                    <button
-                      type="button"
-                      title="Cập nhật thời tiết"
-                      onClick={onRefreshWeather}
-                      className="text-slate-400 hover:text-indigo-600"
-                    >
-                      <RefreshCw className="w-2.5 h-2.5" />
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-end justify-center py-1 text-[10px] text-slate-400">
-                <Cloud className="w-4 h-4 mb-0.5" />
-                <span>Chưa có thời tiết</span>
-                {onRefreshWeather && (
-                  <button
-                    type="button"
-                    onClick={onRefreshWeather}
-                    className="text-indigo-600 font-semibold hover:underline mt-0.5"
-                  >
-                    Tải lại
-                  </button>
                 )}
               </div>
-            )}
+
+              <button
+                type="button"
+                onClick={() => togglePanel('month')}
+                className={`shrink-0 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                  panel === 'month'
+                    ? 'bg-indigo-500 text-white'
+                    : isDark
+                    ? 'bg-white/10 text-indigo-200 hover:bg-white/20'
+                    : 'bg-indigo-100 text-indigo-800 hover:bg-indigo-200'
+                }`}
+              >
+                <Calendar className="w-3 h-3" />
+                {panel === 'month' ? 'Thu gọn' : 'Lịch tháng'}
+                {panel === 'month' ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {weekCells.map((cell, idx) => {
+                const lunar = solarToLunar(cell.year, cell.month, cell.day);
+                const rec = attendance[cell.dateKey];
+                const meta = rec ? getAttendanceStatusMeta(rec.status) : null;
+                const hasRep = activeReportDates.has(cell.dateKey);
+                const isToday = cell.dateKey === todayKey;
+                const isSelected = cell.dateKey === selectedKey;
+                const isLunarSpecial = lunar.day === 1 || lunar.day === 15;
+
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    data-testid={`widget-week-${cell.dateKey}`}
+                    onClick={() => selectDate(cell.dateKey)}
+                    className={`py-1 px-1 rounded-lg flex flex-col items-center justify-center transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-500 text-white shadow-sm'
+                        : isToday
+                        ? isDark
+                          ? 'bg-indigo-500/30 text-white ring-1 ring-indigo-400/60'
+                          : 'bg-indigo-100 text-indigo-900 ring-1 ring-indigo-300'
+                        : isDark
+                        ? 'hover:bg-white/10 text-slate-100'
+                        : 'hover:bg-slate-200/70 text-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`text-[9px] font-bold leading-none ${
+                        isSelected
+                          ? 'text-indigo-100'
+                          : idx >= 5
+                          ? 'text-rose-400'
+                          : textMuted
+                      }`}
+                    >
+                      {WEEKDAY_HEADERS[idx]}
+                    </span>
+                    <span className="text-xs font-extrabold leading-tight mt-0.5">{cell.day}</span>
+                    <span
+                      className={`text-[8px] leading-none ${
+                        isSelected
+                          ? 'text-indigo-100'
+                          : isLunarSpecial
+                          ? 'text-rose-400 font-bold'
+                          : textMuted
+                      }`}
+                    >
+                      {formatLunarShort(lunar)}
+                    </span>
+                    <div className="flex items-center gap-0.5 h-1.5 mt-0.5">
+                      {meta && <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />}
+                      {hasRep && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Attendance Button + Conditional 7-Day Reports + Controls */}
+          <div className={`no-drag shrink-0 pl-3 border-l ${dividerGlass} flex flex-col gap-1.5 min-w-[168px]`}>
+            <div className="flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => togglePanel('attendance')}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm ${
+                  panel === 'attendance'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : targetMeta
+                    ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/35'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                }`}
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {targetMeta ? targetMeta.shortLabel : 'Chấm công'}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-1">
+              {hasUrgentReports ? (
+                <button
+                  type="button"
+                  onClick={() => togglePanel('reports')}
+                  className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md bg-rose-500/90 hover:bg-rose-500 text-white text-[10px] font-bold"
+                >
+                  <BellRing className="w-3 h-3 shrink-0" />
+                  <span>{upcomingWithin7Days.length} báo cáo</span>
+                </button>
+              ) : (
+                <span className={`text-[10px] ${textMuted}`}>Kéo viền đổi cỡ</span>
+              )}
+
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  title="Tùy chỉnh trong suốt & giao diện"
+                  onClick={() => togglePanel('appearance')}
+                  className={`p-1 rounded-md hover:bg-white/15 ${
+                    panel === 'appearance' ? 'text-indigo-400 bg-white/10' : textSecondary
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title={alwaysOnTop ? 'Bỏ ghim trên cùng' : 'Ghim luôn trên cùng'}
+                  onClick={onTogglePin}
+                  className={`p-1 rounded-md hover:bg-white/15 ${
+                    alwaysOnTop ? 'text-amber-400' : textSecondary
+                  }`}
+                >
+                  <Pin className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Mở ứng dụng đầy đủ"
+                  onClick={() => onOpenMain('calendar')}
+                  className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Thu nhỏ xuống khay hệ thống"
+                  onClick={onHide}
+                  className={`p-1 rounded-md hover:bg-white/15 ${textSecondary}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* 1-Week / Expandable 1-Month Lunar-Solar Calendar */}
-      <div className="px-3 py-2 border-b border-slate-100 shrink-0">
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-            <span className="text-[11px] font-bold text-slate-800">
-              Tháng {viewMonth}/{viewYear}
-            </span>
-            {expandedMonth && (
-              <div className="flex items-center gap-0.5 ml-1">
+        {/* EXPANDABLE DRAWERS BELOW THE HORIZONTAL BAR */}
+        {panel === 'attendance' && (
+          <div
+            style={{ backgroundColor: subGlassBg }}
+            className={`no-drag flex-1 px-4 py-3 border-t ${dividerGlass} flex flex-col justify-between gap-2.5 overflow-y-auto`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <span className={`text-[11px] font-bold mr-1 ${textSecondary}`}>Chấm trong ngày:</span>
+                {dayTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => selectDate(tab.key)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                      selectedKey === tab.key
+                        ? 'bg-indigo-500 text-white'
+                        : isDark
+                        ? 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        : 'bg-white/80 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenMain('attendance')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold shadow-sm"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Chấm cả tháng (Bảng tháng)
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ATTENDANCE_STATUS_LIST.map((st) => {
+                const active = targetRecord?.status === st.value;
+                return (
+                  <button
+                    key={st.value}
+                    type="button"
+                    onClick={() => onMarkAttendance(selectedKey, st.value)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                      active
+                        ? `${st.badgeClass} ring-2 ring-indigo-400`
+                        : isDark
+                        ? 'bg-slate-800/80 border-white/15 text-slate-100 hover:bg-slate-700'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {active && <CheckCircle2 className="w-3.5 h-3.5 inline mr-1" />}
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {panel === 'month' && (
+          <div
+            style={{ backgroundColor: subGlassBg }}
+            className={`no-drag flex-1 px-4 py-2.5 border-t ${dividerGlass} overflow-y-auto`}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold">
+                  Lịch Tháng {viewMonth} / {viewYear}
+                </span>
                 <button
                   type="button"
                   aria-label="Tháng trước"
                   onClick={goPrevMonth}
-                  className="p-0.5 rounded hover:bg-slate-100 text-slate-500"
+                  className="p-1 rounded hover:bg-white/15"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -377,214 +597,180 @@ export function MiniWidget({
                   type="button"
                   aria-label="Tháng sau"
                   onClick={goNextMonth}
-                  className="p-0.5 rounded hover:bg-slate-100 text-slate-500"
+                  className="p-1 rounded hover:bg-white/15"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setExpandedMonth((prev) => !prev)}
-            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold"
-          >
-            {expandedMonth ? (
-              <>
-                Thu gọn tuần
-                <ChevronUp className="w-3 h-3" />
-              </>
-            ) : (
-              <>
-                Lịch tháng
-                <ChevronDown className="w-3 h-3" />
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 gap-0.5 text-center mb-0.5">
-          {WEEKDAY_HEADERS.map((wd, idx) => (
-            <div
-              key={wd}
-              className={`text-[9px] font-bold ${
-                idx >= 5 ? 'text-rose-500' : 'text-slate-400'
-              }`}
-            >
-              {wd}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-0.5">
-          {calendarCells.map((cell) => {
-            const lunar = solarToLunar(cell.year, cell.month, cell.day);
-            const rec = attendance[cell.dateKey];
-            const meta = rec ? getAttendanceStatusMeta(rec.status) : null;
-            const hasRep = activeReportDates.has(cell.dateKey);
-            const isToday = cell.dateKey === todayKey;
-            const isSelected = cell.dateKey === selectedKey;
-            const isLunarSpecial = lunar.day === 1 || lunar.day === 15;
-
-            return (
               <button
-                key={cell.dateKey}
                 type="button"
-                data-testid={`widget-day-${cell.dateKey}`}
-                onClick={() => selectDate(cell.dateKey)}
-                className={`py-1 px-0.5 rounded-md flex flex-col items-center justify-center transition-colors ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white'
-                    : isToday
-                    ? 'bg-indigo-100 text-indigo-900 font-bold'
-                    : cell.inCurrentMonth
-                    ? 'hover:bg-slate-100 text-slate-800'
-                    : 'text-slate-300 hover:bg-slate-50'
-                }`}
+                onClick={() => togglePanel('attendance')}
+                className="text-[11px] font-bold text-emerald-400 hover:underline"
               >
-                <span className="text-[11px] font-bold leading-tight">{cell.day}</span>
-                <span
-                  className={`text-[8px] leading-tight ${
-                    isSelected
-                      ? 'text-indigo-100'
-                      : isLunarSpecial
-                      ? 'text-rose-600 font-semibold'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {formatLunarShort(lunar)}
-                </span>
-                <div className="flex items-center gap-0.5 h-1.5 mt-0.5">
-                  {meta && <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />}
-                  {hasRep && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
-                </div>
+                Chấm công ngày đang chọn →
               </button>
-            );
-          })}
-        </div>
-      </div>
+            </div>
 
-      {/* Quick Attendance Controls (Hôm qua / Hôm nay / Ngày mai) */}
-      <div className="px-3 py-2.5 border-b border-slate-100 shrink-0">
-        <div className="flex items-center gap-1 mb-2">
-          {dayTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => selectDate(tab.key)}
-              className={`flex-1 py-1 rounded text-[10px] font-bold transition-colors ${
-                selectedKey === tab.key
-                  ? 'bg-indigo-700 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+            <div className="grid grid-cols-7 gap-1 text-center mb-1">
+              {WEEKDAY_HEADERS.map((wd, idx) => (
+                <div
+                  key={wd}
+                  className={`text-[10px] font-bold ${idx >= 5 ? 'text-rose-400' : textMuted}`}
+                >
+                  {wd}
+                </div>
+              ))}
+            </div>
 
-        {targetMeta ? (
-          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800">
-            <span className="flex items-center gap-1 font-semibold">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {targetMeta.label}
-            </span>
+            <div className="grid grid-cols-7 gap-1">
+              {monthCells.map((cell) => {
+                const lunar = solarToLunar(cell.year, cell.month, cell.day);
+                const rec = attendance[cell.dateKey];
+                const meta = rec ? getAttendanceStatusMeta(rec.status) : null;
+                const hasRep = activeReportDates.has(cell.dateKey);
+                const isToday = cell.dateKey === todayKey;
+                const isSelected = cell.dateKey === selectedKey;
+                const isLunarSpecial = lunar.day === 1 || lunar.day === 15;
+
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    data-testid={`widget-day-${cell.dateKey}`}
+                    onClick={() => selectDate(cell.dateKey)}
+                    className={`py-1 px-1 rounded-lg flex flex-col items-center justify-center transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-500 text-white'
+                        : isToday
+                        ? isDark
+                          ? 'bg-indigo-500/30 text-white ring-1 ring-indigo-400'
+                          : 'bg-indigo-100 text-indigo-900'
+                        : cell.inCurrentMonth
+                        ? isDark
+                          ? 'hover:bg-white/10 text-slate-100'
+                          : 'hover:bg-white text-slate-800'
+                        : isDark
+                        ? 'text-slate-600'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold leading-tight">{cell.day}</span>
+                    <span
+                      className={`text-[8px] leading-tight ${
+                        isSelected
+                          ? 'text-indigo-100'
+                          : isLunarSpecial
+                          ? 'text-rose-400 font-bold'
+                          : textMuted
+                      }`}
+                    >
+                      {formatLunarShort(lunar)}
+                    </span>
+                    <div className="flex items-center gap-0.5 h-1.5 mt-0.5">
+                      {meta && <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />}
+                      {hasRep && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onMarkAttendance(selectedKey, 'unit')}
-            className="w-full py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
-          >
-            Chấm công: Làm việc tại đơn vị
-          </button>
         )}
 
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {ATTENDANCE_STATUS_LIST.map((st) => (
-            <button
-              key={st.value}
-              type="button"
-              onClick={() => onMarkAttendance(selectedKey, st.value)}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
-                targetRecord?.status === st.value
-                  ? st.badgeClass
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {st.shortLabel}
-            </button>
-          ))}
-        </div>
-
-        {/* Open full app action buttons */}
-        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenMain('attendance')}
-            className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+        {panel === 'reports' && hasUrgentReports && (
+          <div
+            style={{ backgroundColor: subGlassBg }}
+            className={`no-drag flex-1 px-4 py-2.5 border-t ${dividerGlass} overflow-y-auto`}
           >
-            <ClipboardCheck className="w-3.5 h-3.5 text-emerald-600" />
-            Bảng chấm công
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenMain('reports')}
-            className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
-          >
-            <FileText className="w-3.5 h-3.5 text-indigo-600" />
-            Quản lý báo cáo
-          </button>
-        </div>
-      </div>
-
-      {/* Conditional 7-Day Reports List (hidden when no reports within 7 days) */}
-      {hasUrgentReports && (
-        <div className="flex-1 p-3 overflow-y-auto bg-slate-50/60">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-bold uppercase text-rose-700">
-              Cần báo cáo (≤ 7 ngày)
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenMain('reports')}
-              className="text-[10px] font-semibold text-indigo-600 hover:underline"
-            >
-              Xem tất cả
-            </button>
-          </div>
-
-          <ul className="space-y-1.5">
-            {upcomingWithin7Days.map(({ report, diff }) => (
-              <li
-                key={report.id}
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase text-rose-400">
+                Cần báo cáo (≤ 7 ngày)
+              </span>
+              <button
+                type="button"
                 onClick={() => onOpenMain('reports')}
-                className={`cursor-pointer p-2 rounded-lg border text-xs transition-colors ${
-                  diff <= 3
-                    ? 'bg-rose-50 border-rose-200 hover:bg-rose-100/70'
-                    : diff <= 5
-                    ? 'bg-amber-50 border-amber-200 hover:bg-amber-100/70'
-                    : 'bg-white border-slate-200 hover:bg-slate-100/70'
-                }`}
+                className="text-[11px] font-bold text-indigo-400 hover:underline"
               >
-                <div className="font-semibold text-slate-900 truncate">{report.title}</div>
-                <div
-                  className={`text-[10px] font-semibold mt-0.5 ${
+                Mở Quản lý báo cáo
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {upcomingWithin7Days.map(({ report, diff }) => (
+                <button
+                  key={report.id}
+                  type="button"
+                  onClick={() => onOpenMain('reports')}
+                  className={`text-left p-2 rounded-lg border text-xs transition-colors ${
                     diff <= 3
-                      ? 'text-rose-700'
+                      ? 'bg-rose-500/20 border-rose-400/50 hover:bg-rose-500/30'
                       : diff <= 5
-                      ? 'text-amber-800'
-                      : 'text-slate-600'
+                      ? 'bg-amber-500/20 border-amber-400/50 hover:bg-amber-500/30'
+                      : isDark
+                      ? 'bg-white/5 border-white/15 hover:bg-white/10'
+                      : 'bg-white/90 border-slate-200 hover:bg-white'
                   }`}
                 >
-                  {formatCountdownLabel(report, todayKey)} • {report.dueDateSolar}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+                  <div className="font-bold truncate">{report.title}</div>
+                  <div className={`text-[10px] mt-0.5 ${textSecondary}`}>
+                    {formatCountdownLabel(report, todayKey)} • {report.dueDateSolar}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {panel === 'appearance' && (
+          <div
+            style={{ backgroundColor: subGlassBg }}
+            className={`no-drag flex-1 px-4 py-3 border-t ${dividerGlass} flex flex-wrap items-center justify-between gap-4`}
+          >
+            <div className="flex items-center gap-3 flex-1 min-w-[220px]">
+              <span className="text-xs font-bold whitespace-nowrap">
+                Độ trong suốt ({Math.round(clampedOpacity * 100)}%)
+              </span>
+              <input
+                type="range"
+                aria-label="Độ trong suốt Widget"
+                min={35}
+                max={98}
+                value={Math.round(clampedOpacity * 100)}
+                onChange={(e) =>
+                  onUpdateAppearance?.({ widgetOpacity: Number(e.target.value) / 100 })
+                }
+                className="flex-1 accent-indigo-500 cursor-pointer"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onUpdateAppearance?.({ widgetTheme: 'dark' })}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  isDark
+                    ? 'bg-indigo-500 border-indigo-400 text-white'
+                    : 'bg-white/70 border-slate-300 text-slate-700'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                Kính tối
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateAppearance?.({ widgetTheme: 'light' })}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  !isDark
+                    ? 'bg-indigo-500 border-indigo-400 text-white'
+                    : 'bg-white/10 border-white/15 text-slate-200'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                Kính sáng
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

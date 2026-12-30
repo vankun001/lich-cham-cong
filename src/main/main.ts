@@ -132,27 +132,41 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-function getDefaultWidgetPosition(): { x: number; y: number } {
+const DEFAULT_WIDGET_WIDTH = 960;
+const DEFAULT_WIDGET_HEIGHT = 112;
+
+function getDefaultWidgetPosition(width = DEFAULT_WIDGET_WIDTH): { x: number; y: number } {
   const workArea = screen.getPrimaryDisplay().workArea;
   return {
-    x: Math.max(workArea.x + 16, workArea.x + workArea.width - 376),
-    y: workArea.y + 24,
+    x: Math.max(workArea.x + 12, workArea.x + Math.round((workArea.width - width) / 2)),
+    y: workArea.y + 8,
   };
 }
 
 function createWidgetWindow(): BrowserWindow {
-  const pos = currentData.settings.widgetPosition ?? getDefaultWidgetPosition();
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(
+    currentData.settings.widgetSize?.width ?? DEFAULT_WIDGET_WIDTH,
+    workArea.width - 24
+  );
+  const height = currentData.settings.widgetSize?.height ?? DEFAULT_WIDGET_HEIGHT;
+  const pos = currentData.settings.widgetPosition ?? getDefaultWidgetPosition(width);
+
   const win = new BrowserWindow({
-    width: 356,
-    height: 440,
+    width,
+    height,
+    minWidth: 700,
+    minHeight: 92,
+    maxHeight: Math.min(720, workArea.height - 24),
     x: pos.x,
     y: pos.y,
     frame: false,
-    resizable: false,
+    resizable: true,
     skipTaskbar: false,
     alwaysOnTop: currentData.settings.widgetAlwaysOnTop,
-    transparent: false,
-    backgroundColor: '#ffffff',
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
     icon: getIconPath(),
     webPreferences: {
       preload: getPreloadPath(),
@@ -163,21 +177,26 @@ function createWidgetWindow(): BrowserWindow {
 
   loadRoute(win, '/widget');
 
-  let moveTimeout: NodeJS.Timeout | null = null;
-  win.on('moved', () => {
-    if (moveTimeout) clearTimeout(moveTimeout);
-    moveTimeout = setTimeout(() => {
+  let boundsTimeout: NodeJS.Timeout | null = null;
+  const saveBounds = () => {
+    if (boundsTimeout) clearTimeout(boundsTimeout);
+    boundsTimeout = setTimeout(() => {
       if (win.isDestroyed()) return;
       const [x, y] = win.getPosition();
+      const [w, h] = win.getSize();
       persistAndBroadcast({
         ...currentData,
         settings: {
           ...currentData.settings,
           widgetPosition: { x, y },
+          widgetSize: { width: w, height: h },
         },
       });
     }, 350);
-  });
+  };
+
+  win.on('moved', saveBounds);
+  win.on('resized', saveBounds);
 
   win.on('closed', () => {
     widgetWindow = null;
@@ -361,8 +380,9 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('widget:resetPosition', () => {
-    const pos = getDefaultWidgetPosition();
+    const pos = getDefaultWidgetPosition(DEFAULT_WIDGET_WIDTH);
     if (widgetWindow && !widgetWindow.isDestroyed()) {
+      widgetWindow.setSize(DEFAULT_WIDGET_WIDTH, DEFAULT_WIDGET_HEIGHT, true);
       widgetWindow.setPosition(pos.x, pos.y);
     }
     persistAndBroadcast({
@@ -370,6 +390,7 @@ function registerIpcHandlers(): void {
       settings: {
         ...currentData.settings,
         widgetPosition: pos,
+        widgetSize: { width: DEFAULT_WIDGET_WIDTH, height: DEFAULT_WIDGET_HEIGHT },
       },
     });
   });
@@ -377,13 +398,17 @@ function registerIpcHandlers(): void {
   ipcMain.handle('widget:resize', (_event, width: number, height: number) => {
     if (!widgetWindow || widgetWindow.isDestroyed()) return;
     const workArea = screen.getPrimaryDisplay().workArea;
-    const clampedW = Math.min(Math.max(320, Math.round(width)), workArea.width - 24);
-    const clampedH = Math.min(Math.max(260, Math.round(height)), workArea.height - 32);
+    const [currentW] = widgetWindow.getSize();
+    // Keep user's chosen horizontal width when only height changes (pass width <= 0 to preserve)
+    const targetW = width > 0 ? width : currentW;
+    const clampedW = Math.min(Math.max(700, Math.round(targetW)), workArea.width - 24);
+    const clampedH = Math.min(Math.max(92, Math.round(height)), workArea.height - 24);
     widgetWindow.setSize(clampedW, clampedH, true);
   });
 
-  ipcMain.handle('weather:get', async (_event, forceRefresh?: boolean) => {
-    return fetchCurrentWeather(Boolean(forceRefresh));
+  ipcMain.handle('weather:get', async (_event, cityId?: string, forceRefresh?: boolean) => {
+    const targetCity = cityId ?? currentData.settings.weatherCity ?? 'ha_noi';
+    return fetchCurrentWeather(targetCity, Boolean(forceRefresh));
   });
 
   ipcMain.handle('app:openMain', (_event, tab?: NavTab) => {

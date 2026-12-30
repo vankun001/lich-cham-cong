@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, Clock, Download, Monitor, Plus, RotateCcw, Upload, X } from 'lucide-react';
-import type { AppData, AppSettings } from '../../shared/types';
+import type { AppData, AppSettings, WidgetTheme } from '../../shared/types';
+import { VIETNAM_WEATHER_CITIES } from '../../shared/weatherCities';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -170,6 +171,57 @@ export function SettingsView({
           />
         </label>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+          <div>
+            <label htmlFor="set-weather-city" className="block text-xs font-semibold text-slate-800 mb-1">
+              Vùng hiển thị thời tiết
+            </label>
+            <select
+              id="set-weather-city"
+              value={settings.weatherCity}
+              onChange={(e) => onUpdateSettings({ weatherCity: e.target.value })}
+              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+            >
+              <option value="auto">Tự động theo vị trí (IP)</option>
+              {VIETNAM_WEATHER_CITIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.city}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="set-widget-theme" className="block text-xs font-semibold text-slate-800 mb-1">
+              Phong cách trong suốt Widget
+            </label>
+            <select
+              id="set-widget-theme"
+              value={settings.widgetTheme}
+              onChange={(e) => onUpdateSettings({ widgetTheme: e.target.value as WidgetTheme })}
+              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+            >
+              <option value="dark">Kính mờ tối (Dark Glass)</option>
+              <option value="light">Kính mờ sáng (Light Glass)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-800 mb-1">
+            <span>Độ đậm / trong suốt nền Widget</span>
+            <span className="text-indigo-700">{Math.round(settings.widgetOpacity * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={35}
+            max={98}
+            value={Math.round(settings.widgetOpacity * 100)}
+            onChange={(e) => onUpdateSettings({ widgetOpacity: Number(e.target.value) / 100 })}
+            className="w-full accent-indigo-600"
+          />
+        </div>
+
         <div>
           <button
             type="button"
@@ -177,7 +229,7 @@ export function SettingsView({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Đặt lại vị trí Mini Widget
+            Đặt lại vị trí & kích thước mặc định
           </button>
         </div>
       </div>

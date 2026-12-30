@@ -1,4 +1,10 @@
 import type { WeatherIconKind, WeatherInfo } from '../shared/types';
+import {
+  resolveCityCoords,
+  VIETNAM_WEATHER_CITIES,
+} from '../shared/weatherCities';
+
+export { VIETNAM_WEATHER_CITIES, resolveCityCoords };
 
 export function mapWmoCodeToVietnamese(code: number): {
   label: string;
@@ -30,7 +36,7 @@ const DEFAULT_COORDS: GeoCoords = {
   longitude: 105.8542,
 };
 
-let cachedWeather: { data: WeatherInfo; fetchedAt: number } | null = null;
+const weatherCache = new Map<string, { data: WeatherInfo; fetchedAt: number }>();
 const CACHE_TTL_MS = 20 * 60 * 1000;
 
 async function fetchJsonWithTimeout(url: string, timeoutMs: number): Promise<unknown> {
@@ -69,13 +75,22 @@ async function detectLocation(): Promise<GeoCoords> {
   return DEFAULT_COORDS;
 }
 
-export async function fetchCurrentWeather(forceRefresh = false): Promise<WeatherInfo | null> {
-  if (!forceRefresh && cachedWeather && Date.now() - cachedWeather.fetchedAt < CACHE_TTL_MS) {
-    return cachedWeather.data;
+export async function fetchCurrentWeather(
+  cityId = 'ha_noi',
+  forceRefresh = false
+): Promise<WeatherInfo | null> {
+  const cacheKey = cityId || 'auto';
+  const cached = weatherCache.get(cacheKey);
+  if (!forceRefresh && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.data;
   }
 
   try {
-    const loc = await detectLocation();
+    const selected = resolveCityCoords(cacheKey);
+    const loc: GeoCoords = selected
+      ? { city: selected.city, latitude: selected.latitude, longitude: selected.longitude }
+      : await detectLocation();
+
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}` +
       `&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
@@ -87,7 +102,7 @@ export async function fetchCurrentWeather(forceRefresh = false): Promise<Weather
 
     const temp = raw.current?.temperature_2m;
     const code = raw.current?.weather_code ?? 2;
-    if (typeof temp !== 'number') return cachedWeather?.data ?? null;
+    if (typeof temp !== 'number') return cached?.data ?? null;
 
     const min = raw.daily?.temperature_2m_min?.[0] ?? temp;
     const max = raw.daily?.temperature_2m_max?.[0] ?? temp;
@@ -103,9 +118,9 @@ export async function fetchCurrentWeather(forceRefresh = false): Promise<Weather
       updatedAt: new Date().toISOString(),
     };
 
-    cachedWeather = { data: info, fetchedAt: Date.now() };
+    weatherCache.set(cacheKey, { data: info, fetchedAt: Date.now() });
     return info;
   } catch {
-    return cachedWeather?.data ?? null;
+    return cached?.data ?? null;
   }
 }

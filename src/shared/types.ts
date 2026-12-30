@@ -50,12 +50,23 @@ export interface WidgetPosition {
   y: number;
 }
 
+export interface WidgetSize {
+  width: number;
+  height: number;
+}
+
+export type WidgetTheme = 'dark' | 'light';
+
 export interface AppSettings {
   autoLaunch: boolean;
   minimizeToTray: boolean;
   widgetEnabled: boolean;
   widgetAlwaysOnTop: boolean;
   widgetPosition: WidgetPosition | null;
+  widgetSize: WidgetSize | null;
+  widgetOpacity: number; // 0.35 .. 1.0
+  widgetTheme: WidgetTheme;
+  weatherCity: string; // 'auto' or city id from VIETNAM_WEATHER_CITIES
   reminderTime: string; // HH:mm
   attendanceReminderEnabled: boolean;
   attendanceReminderTimes: string[]; // e.g. ['08:00', '16:00']
@@ -75,6 +86,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   widgetEnabled: true,
   widgetAlwaysOnTop: false,
   widgetPosition: null,
+  widgetSize: null,
+  widgetOpacity: 0.78,
+  widgetTheme: 'dark',
+  weatherCity: 'ha_noi',
   reminderTime: '08:30',
   attendanceReminderEnabled: true,
   attendanceReminderTimes: ['08:00', '16:00'],
@@ -127,7 +142,7 @@ export interface ElectronAPI {
   setWidgetAlwaysOnTop: (alwaysOnTop: boolean) => Promise<boolean>;
   resetWidgetPosition: () => Promise<void>;
   resizeWidget: (width: number, height: number) => Promise<void>;
-  getWeather: (forceRefresh?: boolean) => Promise<WeatherInfo | null>;
+  getWeather: (cityId?: string, forceRefresh?: boolean) => Promise<WeatherInfo | null>;
   openMainWindow: (tab?: NavTab) => Promise<void>;
   setAutoLaunch: (enabled: boolean) => Promise<boolean>;
   sendTestNotification: () => Promise<boolean>;

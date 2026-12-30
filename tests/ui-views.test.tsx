@@ -142,11 +142,13 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
     expect(saved.dueDateSolar).toBe('2025-07-25');
   });
 
-  it('renders MiniWidget with weather, 1-week/1-month calendar toggle, and hides reports section when none within 7 days', () => {
+  it('renders horizontal glass MiniWidget with region selector, 1-week/1-month calendar, attendance popover (day vs full month), and 7-day conditional reports', () => {
     const onMarkAttendance = vi.fn();
     const onOpenMain = vi.fn();
     const onTogglePin = vi.fn();
     const onHide = vi.fn();
+    const onChangeWeatherCity = vi.fn();
+    const onUpdateAppearance = vi.fn();
 
     const { rerender } = render(
       <MiniWidget
@@ -177,30 +179,41 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
           icon: 'cloud-sun',
           updatedAt: '2026-12-28T08:00:00+07:00',
         }}
+        weatherCity="ha_noi"
+        widgetOpacity={0.78}
+        widgetTheme="dark"
         alwaysOnTop={false}
         onMarkAttendance={onMarkAttendance}
         onOpenMain={onOpenMain}
         onTogglePin={onTogglePin}
         onHide={onHide}
+        onChangeWeatherCity={onChangeWeatherCity}
+        onUpdateAppearance={onUpdateAppearance}
       />
     );
 
-    // Weather shows
-    expect(screen.getByText('Hà Nội')).toBeInTheDocument();
+    // Weather shows & region can be changed
     expect(screen.getByText('22°C')).toBeInTheDocument();
+    const regionSelect = screen.getByLabelText(/Chọn vùng thời tiết/i);
+    fireEvent.change(regionSelect, { target: { value: 'da_nang' } });
+    expect(onChangeWeatherCity).toHaveBeenCalledWith('da_nang');
 
-    // No report within 7 days -> report list section must NOT be rendered
+    // No report within 7 days -> report badge/section must NOT be rendered
     expect(screen.queryByText(/Cần báo cáo/i)).not.toBeInTheDocument();
-    expect(screen.queryByText('Báo cáo tháng sau')).not.toBeInTheDocument();
 
     // Toggle 1-week -> 1-month expanded calendar
-    const expandBtn = screen.getByRole('button', { name: /Lịch tháng/i });
-    fireEvent.click(expandBtn);
-    expect(screen.getByRole('button', { name: /Thu gọn tuần/i })).toBeInTheDocument();
-    // Day 1 of Dec 2026 appears in expanded monthly view
+    fireEvent.click(screen.getByRole('button', { name: /Lịch tháng/i }));
     expect(screen.getByTestId('widget-day-2026-12-01')).toBeInTheDocument();
 
-    // Rerender with a report due in 6 days (<= 7 days) -> report list appears
+    // Open Chấm công panel -> shows daily check-in AND "Chấm cả tháng" button
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm công' }));
+    fireEvent.click(screen.getByRole('button', { name: /Làm việc tại đơn vị/i }));
+    expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-28', 'unit');
+
+    fireEvent.click(screen.getByRole('button', { name: /Chấm cả tháng/i }));
+    expect(onOpenMain).toHaveBeenCalledWith('attendance');
+
+    // Rerender with a report due in 6 days (<= 7 days) -> report indicator appears
     rerender(
       <MiniWidget
         todayKey="2026-12-28"
@@ -222,18 +235,19 @@ describe('AttendanceView, ReportsView & MiniWidget UI', () => {
           },
         ]}
         weather={null}
+        weatherCity="auto"
+        widgetOpacity={0.78}
+        widgetTheme="dark"
         alwaysOnTop={false}
         onMarkAttendance={onMarkAttendance}
         onOpenMain={onOpenMain}
         onTogglePin={onTogglePin}
         onHide={onHide}
+        onChangeWeatherCity={onChangeWeatherCity}
+        onUpdateAppearance={onUpdateAppearance}
       />
     );
 
-    expect(screen.getByText(/Cần báo cáo/i)).toBeInTheDocument();
-    expect(screen.getByText('Báo cáo đầu năm')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Làm việc tại đơn vị/i }));
-    expect(onMarkAttendance).toHaveBeenCalledWith('2026-12-28', 'unit');
+    expect(screen.getByRole('button', { name: /1 báo cáo/i })).toBeInTheDocument();
   });
 });

@@ -61,18 +61,22 @@ export function App() {
     return window.electronAPI.onNavigate((tab) => setActiveTab(tab));
   }, []);
 
-  const refreshWeather = useCallback(async (force = false) => {
-    if (!window.electronAPI?.getWeather) return;
-    const info = await window.electronAPI.getWeather(force);
-    if (info) setWeather(info);
-  }, []);
+  const refreshWeather = useCallback(
+    async (force = false, overrideCity?: string) => {
+      if (!window.electronAPI?.getWeather) return;
+      const city = overrideCity ?? data.settings.weatherCity ?? 'ha_noi';
+      const info = await window.electronAPI.getWeather(city, force);
+      if (info) setWeather(info);
+    },
+    [data.settings.weatherCity]
+  );
 
   useEffect(() => {
-    if (!widgetMode) return;
+    if (!widgetMode || loading) return;
     refreshWeather(false);
     const timer = setInterval(() => refreshWeather(false), 30 * 60 * 1000);
     return () => clearInterval(timer);
-  }, [widgetMode, refreshWeather]);
+  }, [widgetMode, loading, refreshWeather]);
 
   const handleResizeWidget = useCallback((width: number, height: number) => {
     window.electronAPI?.resizeWidget(width, height);
@@ -93,6 +97,9 @@ export function App() {
         attendance={data.attendance}
         reports={data.reports}
         weather={weather}
+        weatherCity={data.settings.weatherCity}
+        widgetOpacity={data.settings.widgetOpacity}
+        widgetTheme={data.settings.widgetTheme}
         alwaysOnTop={data.settings.widgetAlwaysOnTop}
         onMarkAttendance={(dateKey, status) => markAttendance(dateKey, status)}
         onOpenMain={(tab) => window.electronAPI?.openMainWindow(tab)}
@@ -101,6 +108,11 @@ export function App() {
         }
         onHide={() => window.electronAPI?.toggleWidget(false)}
         onRefreshWeather={() => refreshWeather(true)}
+        onChangeWeatherCity={(cityId) => {
+          updateSettings({ weatherCity: cityId });
+          refreshWeather(true, cityId);
+        }}
+        onUpdateAppearance={(patch) => updateSettings(patch)}
         onResize={handleResizeWidget}
       />
     );
